@@ -63,9 +63,16 @@ fn addDocs(
     });
 }
 
+fn addExample(b: *GbaBuild, options: GbaBuild.ExecutableOptions) *@import("gba_build.zig").GbaExecutable {
+    const step = b.b.step(options.name, b.b.fmt("Build the {s} example ROM", .{options.name}));
+    var example = options;
+    example.install_step = step;
+    return b.addExecutable(example);
+}
+
 // Build all example ROMs.
 fn buildExamples(b: *GbaBuild) void {
-    const math_test = b.addExecutable(.{
+    const math_test = addExample(b, .{
         .name = "mathTest",
         .root_source_file = b.path("examples/mathTest/mathTest.zig"),
     });
@@ -77,7 +84,7 @@ fn buildExamples(b: *GbaBuild) void {
         .optimize = gba_module.optimize,
         .imports = &.{.{ .name = "ziggba_build_options", .module = gba_module.import_table.get("ziggba_build_options").? }},
     });
-    var charBlock = b.addExecutable(.{
+    var charBlock = addExample(b, .{
         .name = "charBlock",
         .root_source_file = b.path("examples/charBlock/charBlock.zig"),
     });
@@ -92,87 +99,87 @@ fn buildExamples(b: *GbaBuild) void {
         },
     });
     charBlock_assets.addImport("assets");
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "debugPrint",
         .root_source_file = b.path("examples/debugPrint/debugPrint.zig"),
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "first",
         .root_source_file = b.path("examples/first/first.zig"),
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "hello",
         .root_source_file = b.path("examples/hello/hello.zig"),
         .build_options = .{ .text_charsets = .{ .latin = true } },
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "helloWorld",
         .root_source_file = b.path("examples/helloWorld/helloWorld.zig"),
         .build_options = .{ .text_charsets = .all },
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "interrupts",
         .root_source_file = b.path("examples/interrupts/interrupts.zig"),
         .build_options = .{ .text_charsets = .all },
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "keydemo",
         .root_source_file = b.path("examples/keydemo/keydemo.zig"),
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "memory",
         .root_source_file = b.path("examples/memory/memory.zig"),
         .build_options = .{ .text_charsets = .all },
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "mode3draw",
         .root_source_file = b.path("examples/mode3draw/mode3draw.zig"),
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "mode4draw",
         .root_source_file = b.path("examples/mode4draw/mode4draw.zig"),
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "objAffine",
         .root_source_file = b.path("examples/objAffine/objAffine.zig"),
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "objDemo",
         .root_source_file = b.path("examples/objDemo/objDemo.zig"),
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "panic",
         .root_source_file = b.path("examples/panic/panic.zig"),
         .build_options = .{ .text_charsets = .all },
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "secondsTimer",
         .root_source_file = b.path("examples/secondsTimer/secondsTimer.zig"),
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "screenBlock",
         .root_source_file = b.path("examples/screenBlock/screenBlock.zig"),
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "surfaces",
         .root_source_file = b.path("examples/surfaces/surfaces.zig"),
         .build_options = .{ .text_charsets = .all },
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "tileDemo",
         .root_source_file = b.path("examples/tileDemo/tileDemo.zig"),
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "swiDemo",
         .root_source_file = b.path("examples/swiDemo/swiDemo.zig"),
         .build_options = .{ .text_charsets = .all },
     });
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "soundDemo",
         .root_source_file = b.path("examples/soundDemo/soundDemo.zig"),
         .build_options = .{ .text_charsets = .all },
     });
-    var audio = b.addExecutable(.{
+    var audio = addExample(b, .{
         .name = "audio",
         .root_source_file = b.path("examples/audio/audio.zig"),
         .build_options = .{
@@ -184,13 +191,13 @@ fn buildExamples(b: *GbaBuild) void {
     audio_assets.addSound("celeste_level_select", b.path("examples/audio/celeste_level_select.wav"));
     audio_assets.addMusic("bad_apple", b.path("examples/audio/bad_apple.xm"));
     audio_assets.addImport("audio_assets");
-    _ = b.addExecutable(.{
+    _ = addExample(b, .{
         .name = "swiVsync",
         .root_source_file = b.path("examples/swiVsync/swiVsync.zig"),
         .build_options = .{ .text_charsets = .all },
     });
 
-    var bgAffine = b.addExecutable(.{
+    var bgAffine = addExample(b, .{
         .name = "bgAffine",
         .root_source_file = b.path("examples/bgAffine/bgAffine.zig"),
         .build_options = .{ .text_charsets = .all },
@@ -207,7 +214,7 @@ fn buildExamples(b: *GbaBuild) void {
     });
     bgAffine_assets.addImport("assets");
 
-    var jesuMusic = b.addExecutable(.{
+    var jesuMusic = addExample(b, .{
         .name = "jesuMusic",
         .root_source_file = b.path("examples/jesuMusic/jesuMusic.zig"),
     });
@@ -217,7 +224,7 @@ fn buildExamples(b: *GbaBuild) void {
     });
     jesuMusic_assets.addImport("assets");
 
-    var mode4flip = b.addExecutable(.{
+    var mode4flip = addExample(b, .{
         .name = "mode4flip",
         .root_source_file = b.path("examples/mode4flip/mode4flip.zig"),
     });
@@ -242,7 +249,7 @@ fn buildExamples(b: *GbaBuild) void {
     });
     mode4flip_assets.addImport("assets");
 
-    var mode4fliplz = b.addExecutable(.{
+    var mode4fliplz = addExample(b, .{
         .name = "mode4fliplz",
         .root_source_file = b.path("examples/mode4fliplz/mode4fliplz.zig"),
     });

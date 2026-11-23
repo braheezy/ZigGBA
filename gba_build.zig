@@ -252,6 +252,8 @@ pub const GbaBuild = struct {
     }
 
     pub const ExecutableOptions = struct {
+        /// Additional build step that installs this ROM and its optional debug ELF.
+        install_step: ?*std.Build.Step = null,
         name: []const u8,
         root_source_file: std.Build.LazyPath,
         build_options: BuildOptions = .{},
@@ -324,6 +326,7 @@ pub const GbaBuild = struct {
 
         const install_bin_step = self.b.addInstallFile(gba_output, gba_file);
         self.b.default_step.dependOn(&install_bin_step.step);
+        if (options.install_step) |step| step.dependOn(&install_bin_step.step);
         // Optionally generate ELF file with debug symbols
         if (self.gdb) {
             const install_elf_step = self.b.addInstallArtifact(exe, .{
@@ -331,6 +334,7 @@ pub const GbaBuild = struct {
                 .dest_sub_path = self.b.fmt("{s}.elf", .{options.name}),
             });
             self.b.getInstallStep().dependOn(&install_elf_step.step);
+            if (options.install_step) |step| step.dependOn(&install_elf_step.step);
         }
         // Fin
         return .create(self, exe, gba_module);
