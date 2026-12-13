@@ -27,3 +27,12 @@ pub fn addImageInfo(b: *std.Build, tool: *std.Build.Step.Compile, source_file: s
     run.addFileArg(source_file);
     return run.captureStdOut(.{ .basename = "image-info.zon" });
 }
+
+/// Generate the module and its embedded files in one cacheable run.
+pub fn addObjTiles4Bpp(b: *std.Build, tool: *std.Build.Step.Compile, source_file: std.Build.LazyPath) std.Build.LazyPath {
+    const run = b.addRunArtifact(tool);
+    run.addArgs(&.{ "obj-tiles-4bpp", "--input" });
+    run.addFileArg(source_file);
+    run.addArg("--output-dir");
+    return run.addOutputDirectoryArg("obj-tiles");
+}

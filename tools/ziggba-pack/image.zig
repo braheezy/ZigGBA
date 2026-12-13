@@ -31,3 +31,21 @@ test "decode a one-pixel QOI image and report its dimensions" {
 test "reject unsupported image data" {
     try std.testing.expectError(error.UnknownImageFormat, inspectBuffer(std.testing.allocator, "not an image"));
 }
+
+const obj = @import("obj.zig");
+
+pub fn writeObj(allocator: std.mem.Allocator, io: std.Io, path: []const u8, output: []const u8) !void {
+    var source = try zpix.fromFilePath(allocator, io, path);
+    defer source.free(allocator);
+    const data = try obj.convert(allocator, source);
+    defer allocator.free(data.tiles);
+    defer allocator.free(data.text);
+    var buf: [80]u8 = undefined;
+    const info = try std.fmt.bufPrint(&buf, ".{{ .width = {d}, .height = {d} }}\n", .{ source.width(), source.height() });
+    var dir = try std.Io.Dir.cwd().createDirPathOpen(io, output, .{});
+    defer dir.close(io);
+    try dir.writeFile(io, .{ .sub_path = "tiles.bin", .data = data.tiles });
+    try dir.writeFile(io, .{ .sub_path = "palette.bin", .data = std.mem.sliceAsBytes(&data.palette) });
+    try dir.writeFile(io, .{ .sub_path = "image-info.zon", .data = info });
+    try dir.writeFile(io, .{ .sub_path = "asset.zig", .data = data.text });
+}

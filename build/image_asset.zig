@@ -4,6 +4,7 @@
 //! provides a convention-driven path for common assets while leaving the
 //! converter APIs available to projects with custom pipelines.
 
+const obj = @import("../tools/ziggba-pack/obj.zig");
 const std = @import("std");
 const color = @import("color.zig");
 const image = @import("image.zig");
@@ -181,6 +182,27 @@ pub const ImageAsset = struct {
     /// capacity.
     pub fn create(b: *std.Build, options: Options) *ImageAsset {
         return createWithImageInfo(b, options, null);
+    }
+
+    pub fn createWithTool(b: *std.Build, tool: *std.Build.Step.Compile, options: Options) *ImageAsset {
+        validateOutputTransforms(options);
+        if (!isDefaultObj(options)) {
+            return createWithImageInfo(b, options, pack.addImageInfo(b, tool, options.source_file));
+        }
+        const dir = pack.addObjTiles4Bpp(b, tool, options.source_file);
+        const asset = b.allocator.create(ImageAsset) catch @panic("OOM");
+        asset.* = .{
+            .module = b.createModule(.{ .root_source_file = dir.path(b, "asset.zig") }),
+            .tiles = dir.path(b, "tiles.bin"),
+            .palette = dir.path(b, "palette.bin"),
+        };
+        asset.module.addAnonymousImport("image_info", .{ .root_source_file = dir.path(b, "image-info.zon") });
+        return asset;
+    }
+
+    fn isDefaultObj(options: Options) bool {
+        return options.format == .obj_tiles_4bpp and options.palette == .auto and
+            options.sprite_sheet == null and options.transforms.tiles == null and options.transforms.palette == null;
     }
 
     /// Build integration may supply processor metadata; direct callers retain
@@ -468,10 +490,7 @@ fn assetOutputDeclaration(
             , .{ output.raw_len, name, output.file_name, name, output.compressed_len, name, name, output.raw_len }),
         }
     }
-    return b.fmt(
-        \\const {s}_data align({d}) = @embedFile("{s}").*;
-        \\pub const {s}: *align({d}) const [{d}]{s} = @ptrCast(&{s}_data);
-    , .{ name, raw_alignment, output.file_name, name, raw_alignment, raw_count, raw_type, name });
+    return b.fmt(obj.declaration, .{ name, raw_alignment, output.file_name, name, raw_alignment, raw_count, raw_type, name });
 }
 
 /// An exact shared palette for related Mode 4 frames.
@@ -580,7 +599,7 @@ pub const AssetModule = struct {
         }
 
         const asset = if (self.pack_tool) |tool|
-            ImageAsset.createWithImageInfo(self.b, options, pack.addImageInfo(self.b, tool, options.source_file))
+            ImageAsset.createWithTool(self.b, tool, options)
         else
             ImageAsset.create(self.b, options);
         self.entries.append(self.b.allocator, .{ .name = name, .asset = asset }) catch @panic("OOM");
@@ -627,6 +646,16 @@ fn createObjTiles4Bpp(
     source: image.Image,
     options: ImageAsset.Options,
 ) void {
+    if (ImageAsset.isDefaultObj(options)) {
+        const data = obj.convert(b.allocator, source.data) catch |err|
+            std.debug.panic("unable to convert OBJ asset '{s}': {s}", .{ source_path, @errorName(err) });
+        defer b.allocator.free(data.tiles);
+        defer b.allocator.free(data.text);
+        writer.add("tiles.bin", data.tiles);
+        writer.add("palette.bin", std.mem.sliceAsBytes(&data.palette));
+        writer.add("asset.zig", data.text);
+        return;
+    }
     validate4BppImage(source_path, source, "4bpp OBJ");
     const frames = getSpriteSheetInfo(source_path, source, options.sprite_sheet);
 
@@ -654,31 +683,7 @@ fn createObjTiles4Bpp(
     const palette_output = writeAssetOutput(b, writer, "palette.bin", std.mem.sliceAsBytes(&palette.colors), options.transforms.palette);
     const tiles_declaration = assetOutputDeclaration(b, tiles_output, "tiles", "gba.display.Tile4Bpp", tiles.len, 4);
     const palette_declaration = assetOutputDeclaration(b, palette_output, "palette", "gba.ColorRgb555", 16, 2);
-    writer.add("asset.zig", b.fmt(
-        \\const gba = @import("gba");
-        \\pub const width: u16 = @intCast(@import("image_info").width);
-        \\pub const height: u16 = @intCast(@import("image_info").height);
-        \\pub const tile_count: usize = {d};
-        \\pub const palette_color_count: usize = {d};
-        \\pub const width_tiles: usize = {d};
-        \\pub const height_tiles: usize = {d};
-        \\pub const frame_width: u16 = {d};
-        \\pub const frame_height: u16 = {d};
-        \\pub const frame_width_tiles: usize = {d};
-        \\pub const frame_height_tiles: usize = {d};
-        \\pub const frames_x: usize = {d};
-        \\pub const frames_y: usize = {d};
-        \\pub const frame_count: usize = {d};
-        \\pub const frame_tile_count: usize = {d};
-        \\/// Returns a source-order tile index for a tile within a frame.
-        \\/// Frame tiles are not necessarily contiguous when `frames_x > 1`.
-        \\pub fn frameTileIndex(frame: usize, tile_x: usize, tile_y: usize) usize {{
-        \\    return ((frame / frames_x) * frame_height_tiles + tile_y) * width_tiles +
-        \\        (frame % frames_x) * frame_width_tiles + tile_x;
-        \\}}
-        \\{s}
-        \\{s}
-    , .{
+    writer.add("asset.zig", b.fmt(obj.module, .{
         tiles.len,
         palette.count,
         frames.width_tiles,
@@ -1548,4 +1553,50 @@ test "8bpp explicit palettes preserve distinct RGB555 colors" {
         ColorRgb555.rgb(0, 16, 31),
     });
     try std.testing.expectEqual(@as(usize, 5), palette.count);
+}
+
+test "default OBJ packing matches the public tile converter across tile boundaries" {
+    const allocator = std.testing.allocator;
+    var pixels: [16 * 16 * 4]u8 = @splat(0);
+    var source = image.Image{ .data = .{ .RGBA = .{
+        .pixels = &pixels,
+        .stride = 16 * 4,
+        .rect = .init(0, 0, 16, 16),
+    } } };
+    // Opaque black, two reds that quantize alike, then green in the next row.
+    pixels[3] = 255;
+    pixels[8 * 4 ..][0..8].* = .{ 248, 0, 0, 255, 255, 0, 0, 255 };
+    pixels[16 * 4 ..][0..4].* = .{ 0, 255, 0, 255 };
+    pixels[15 * 16 * 4 ..][0..4].* = .{ 0, 0, 255, 255 };
+    const palette = try extractPalette4Bpp(source);
+    var mapper = PaletteMapper{ .colors = palette.colors[0..palette.count], .mode = .exact };
+    const expected = try image.convertImageTiles4Bpp(allocator, source, .{ .palettizer = mapper.palettizer() });
+    defer allocator.free(expected);
+    const actual = try obj.encode(allocator, source.data);
+    defer allocator.free(actual.tiles);
+    try std.testing.expectEqual(palette.count, actual.count);
+    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(&palette.colors), std.mem.sliceAsBytes(&actual.palette));
+    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(expected), actual.tiles);
+
+    for (0..16) |i| {
+        pixels[i * 4] = @intCast(i * 8);
+        pixels[i * 4 + 3] = 255;
+    }
+    try std.testing.expectError(error.TooManyColors, obj.encode(allocator, source.data));
+    source.data.RGBA.rect.max.x = 15;
+    try std.testing.expectError(error.UnexpectedImageSize, obj.encode(allocator, source.data));
+}
+
+test "only default OBJ assets use the pack run" {
+    // Routing never resolves the source file.
+    var options = ImageAsset.Options{ .source_file = .{ .cwd_relative = "sprite.png" } };
+    try std.testing.expect(ImageAsset.isDefaultObj(options));
+    options.palette = .{ .provided = &.{.red} };
+    try std.testing.expect(!ImageAsset.isDefaultObj(options));
+    options.palette = .auto;
+    options.transforms.tiles = .{ .lz77 = .{} };
+    try std.testing.expect(!ImageAsset.isDefaultObj(options));
+    options.transforms = .{};
+    options.sprite_sheet = .{ .frame_width = 8, .frame_height = 8 };
+    try std.testing.expect(!ImageAsset.isDefaultObj(options));
 }
