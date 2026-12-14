@@ -1,4 +1,4 @@
-//! The first image operation: decode an image and report its dimensions.
+//! Image inspection and file I/O for asset conversion.
 const std = @import("std");
 const zpix = @import("zpix");
 
@@ -48,4 +48,38 @@ pub fn writeObj(allocator: std.mem.Allocator, io: std.Io, path: []const u8, outp
     try dir.writeFile(io, .{ .sub_path = "palette.bin", .data = std.mem.sliceAsBytes(&data.palette) });
     try dir.writeFile(io, .{ .sub_path = "image-info.zon", .data = info });
     try dir.writeFile(io, .{ .sub_path = "asset.zig", .data = data.text });
+}
+
+const font = @import("font.zig");
+
+pub fn writeFont(allocator: std.mem.Allocator, io: std.Io, path: []const u8, charset: font.Charset, output: []const u8) !void {
+    var source = try zpix.fromFilePath(allocator, io, path);
+    defer source.free(allocator);
+    const bytes = try font.encode(allocator, source, charset.layout);
+    defer allocator.free(bytes);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = output, .data = bytes });
+}
+
+test "font headers point to cropped narrow and wide rows after blank glyphs" {
+    var pixels: [30 * 3 * 4]u8 = @splat(0);
+    const source = zpix.image.Image{ .RGBA = .{
+        .pixels = &pixels,
+        .stride = 30 * 4,
+        .rect = .init(0, 0, 30, 3),
+    } };
+    pixels[0..4].* = .{ 255, 255, 255, 254 };
+    pixels[4..8].* = .{ 0, 0, 0, 255 };
+    for ([_]usize{ 30 + 12, 30 + 14, 20, 29 }) |i| {
+        pixels[i * 4 ..][0..4].* = .{ 255, 255, 255, 255 };
+    }
+    const allocator = std.testing.allocator;
+    const data = try font.encode(allocator, source, .{ .cell_width = 10, .cell_height = 3, .width = 30, .height = 3 });
+    defer allocator.free(data);
+    try std.testing.expectEqualSlices(u8, &.{
+        0, 3, 0, 0, // Blank.
+        0x13, 1, 12, 0, // Three pixels wide, one row down.
+        0x1a, 0, 13, 0, // Ten pixels wide.
+        5,    1, 2,
+    }, data);
+    try std.testing.expectError(error.FontOutsideImage, font.encode(allocator, source, font.find("latin").?.layout));
 }

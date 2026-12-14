@@ -36,3 +36,12 @@ pub fn addObjTiles4Bpp(b: *std.Build, tool: *std.Build.Step.Compile, source_file
     run.addArg("--output-dir");
     return run.addOutputDirectoryArg("obj-tiles");
 }
+
+/// Track the sheet and the selected region independently (Latin shares a sheet).
+pub fn addFont(b: *std.Build, tool: *std.Build.Step.Compile, source: std.Build.LazyPath, comptime charset: []const u8) std.Build.LazyPath {
+    const run = b.addRunArtifact(tool);
+    run.addArgs(&.{ "font", "--input" });
+    run.addFileArg(source);
+    run.addArgs(&.{ "--charset", charset, "--output" });
+    return run.addOutputFileArg("font_" ++ charset ++ ".bin");
+}

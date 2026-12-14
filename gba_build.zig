@@ -72,7 +72,13 @@ pub const GbaBuild = struct {
     thumb_target: std.Build.ResolvedTarget,
     optimize_mode: std.builtin.OptimizeMode,
     gdb: bool,
-    pack_tool: ?*std.Build.Step.Compile = null,
+    // Helpers take GbaBuild by value, so all copies share the same runs.
+    pack_cache: *PackCache,
+
+    const PackCache = struct {
+        tool: ?*std.Build.Step.Compile = null,
+        fonts: [font.charsets.len]?std.Build.LazyPath = @splat(null),
+    };
 
     pub fn create(b: *std.Build) *GbaBuild {
         const gba_b = b.allocator.create(GbaBuild) catch @panic("OOM");
@@ -81,6 +87,8 @@ pub const GbaBuild = struct {
     }
 
     pub fn init(b: *std.Build) GbaBuild {
+        const pack_cache = b.allocator.create(PackCache) catch @panic("OOM");
+        pack_cache.* = .{};
         const cli_options = GbaBuild.getCliOptions(b);
         var ziggba_dep: ?*std.Build.Dependency = null;
         for (b.available_deps) |dep| {
@@ -98,6 +106,7 @@ pub const GbaBuild = struct {
         return .{
             .b = b,
             .ziggba_dep = ziggba_dep,
+            .pack_cache = pack_cache,
             .thumb_target = b.resolveTargetQuery(GbaBuild.thumb_target_query),
             .optimize_mode = optimize_mode,
             .gdb = cli_options.gdb,
@@ -129,13 +138,13 @@ pub const GbaBuild = struct {
     }
 
     /// Returns the shared host processor, for build setup that needs the artifact.
-    pub fn getPackTool(self: *GbaBuild) *std.Build.Step.Compile {
-        if (self.pack_tool) |tool| return tool;
+    pub fn getPackTool(self: GbaBuild) *std.Build.Step.Compile {
+        if (self.pack_cache.tool) |tool| return tool;
         const tool = if (self.ziggba_dep) |dep|
             dep.artifact("ziggba-pack")
         else
             pack.createExecutable(self.b, self.ziggbaPath("."));
-        self.pack_tool = tool;
+        self.pack_cache.tool = tool;
         return tool;
     }
 
@@ -187,6 +196,15 @@ pub const GbaBuild = struct {
         return b_options;
     }
 
+    fn getFont(self: GbaBuild, comptime index: usize) std.Build.LazyPath {
+        if (self.pack_cache.fonts[index]) |cached| return cached;
+        const charset = comptime font.charsets[index];
+        const source = self.ziggbaPath("assets/font_" ++ charset.image_name ++ ".png");
+        const output = pack.addFont(self.b, self.getPackTool(), source, charset.name);
+        self.pack_cache.fonts[index] = output;
+        return output;
+    }
+
     /// Add font-related imports to a module.
     /// These files contain glyph data bitmaps used by `gba.text`.
     pub fn addFontImports(
@@ -194,12 +212,11 @@ pub const GbaBuild = struct {
         module: *std.Build.Module,
         build_options: BuildOptions,
     ) void {
-        inline for (font.charsets) |charset| {
+        inline for (font.charsets, 0..) |charset, i| {
             if (@field(build_options.text_charsets, charset.name)) {
-                const png_path = comptime ("assets/font_" ++ charset.name ++ ".bin");
                 module.addAnonymousImport(
                     "ziggba_font_" ++ charset.name ++ ".bin",
-                    .{ .root_source_file = self.ziggbaPath(png_path) },
+                    .{ .root_source_file = self.getFont(i) },
                 );
             }
         }
@@ -363,7 +380,11 @@ pub const GbaBuild = struct {
     pub fn addBuildFontsStep(
         self: *GbaBuild,
     ) *font.BuildFontsStep {
-        return font.BuildFontsStep.create(self);
+        const files = self.b.addWriteFiles();
+        inline for (font.charsets, 0..) |charset, i| {
+            _ = files.addCopyFile(self.getFont(i), "font_" ++ charset.name ++ ".bin");
+        }
+        return files;
     }
 
     /// Converts a common image asset with safe target-specific defaults.
@@ -501,7 +522,7 @@ pub const GbaExecutable = struct {
     pub fn addBuildFontsStep(
         self: *GbaExecutable,
     ) *font.BuildFontsStep {
-        const step = font.BuildFontsStep.create(self.b);
+        const step = self.b.addBuildFontsStep();
         self.dependOn(&step.step);
         return step;
     }
