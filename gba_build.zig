@@ -375,7 +375,7 @@ pub const GbaBuild = struct {
         self: *GbaBuild,
         options: image.ImageAsset.Options,
     ) *image.ImageAsset {
-        return image.ImageAsset.createWithImageInfo(self.b, options, self.addImageInfo(options.source_file));
+        return image.ImageAsset.createWithTool(self.b, self.getPackTool(), options);
     }
 
     /// Builds an exact shared palette for related Mode 4 frames.

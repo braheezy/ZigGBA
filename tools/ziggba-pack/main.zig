@@ -16,6 +16,19 @@ pub fn main(init: std.process.Init) !void {
         try help(init.io);
         return;
     }
+    if (std.mem.eql(u8, args[1], "obj-tiles-4bpp")) {
+        if (args.len != 6 or !std.mem.eql(u8, args[2], "--input") or args[3].len == 0 or
+            !std.mem.eql(u8, args[4], "--output-dir") or args[5].len == 0)
+        {
+            std.debug.print("ziggba-pack obj-tiles-4bpp: expected --input <image> --output-dir <dir>\n", .{});
+            std.process.exit(2);
+        }
+        image.writeObj(allocator, init.io, args[3], args[5]) catch |err| {
+            std.debug.print("ziggba-pack obj-tiles-4bpp: '{s}' -> '{s}': {s}\n", .{ args[3], args[5], @errorName(err) });
+            std.process.exit(1);
+        };
+        return;
+    }
     if (!std.mem.eql(u8, args[1], "image-info")) {
         std.debug.print("ziggba-pack: unknown command '{s}'; use --help\n", .{args[1]});
         std.process.exit(2);
@@ -44,6 +57,7 @@ fn help(io: std.Io) !void {
         \\Usage:
         \\  ziggba-pack --help
         \\  ziggba-pack image-info --input <image>
+        \\  ziggba-pack obj-tiles-4bpp --input <image> --output-dir <dir>
         \\
         \\image-info decodes a PNG, JPEG, QOI, or BMP and writes its width and
         \\height to stdout as ZON. No conversion output is written to the source tree.
