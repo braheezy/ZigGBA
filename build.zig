@@ -279,6 +279,12 @@ fn buildExamples(b: *GbaBuild) void {
     });
     mode4fliplz_pal_step.step.dependOn(&mode4fliplz_back_step.step);
     mode4fliplz_pal_step.step.dependOn(&mode4fliplz_front_step.step);
+
+    _ = addExample(b, .{
+        .name = "stopWake",
+        .root_source_file = b.path("examples/stopWake/stopWake.zig"),
+        .build_options = .{ .text_charsets = .{ .latin = true } },
+    });
 }
 
 // Build entry point.

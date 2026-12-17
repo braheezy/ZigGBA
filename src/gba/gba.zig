@@ -28,6 +28,8 @@ pub const interrupt = @import("interrupt.zig");
 pub const math = @import("math/mod.zig");
 /// Memory regions, DMA helpers, allocators, and wait-state control.
 pub const mem = @import("memory/mod.zig");
+/// Blocking low-power helpers.
+pub const power = @import("power.zig");
 /// Direct sound hardware registers and sound-channel definitions.
 pub const sound = @import("sound.zig");
 /// Optional high-level Maxmod music and sound-effect playback.
