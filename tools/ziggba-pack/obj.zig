@@ -32,8 +32,7 @@ pub fn encode(allocator: std.mem.Allocator, source: anytype) !Output {
 
 fn index(out: *Output, pixel: anytype) !u8 {
     if (pixel.a < 255) return 0;
-    const rgb = @as(u16, pixel.r >> 3) | (@as(u16, pixel.g >> 3) << 5) |
-        (@as(u16, pixel.b >> 3) << 10);
+    const rgb = @import("bitmap.zig").rgb555(pixel);
     for (out.palette[1..out.count], 1..) |color, i| {
         if (color == rgb) return @intCast(i);
     }
