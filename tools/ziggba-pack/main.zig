@@ -10,11 +10,41 @@ fn parseImageArgs(args: []const []const u8) ![]const u8 {
     return args[1];
 }
 
+fn parseBitmapOptions(args: []const []const u8) !@import("bitmap.zig").Options {
+    const empty = args.len > 0 and std.mem.eql(u8, args[0], "--allow-empty");
+    const rest = args[@intFromBool(empty)..];
+    if (rest.len == 0) return .{ .allow_empty = empty };
+    if (rest.len != 5 or !std.mem.eql(u8, rest[0], "--rect")) return error.InvalidRect;
+    return .{ .allow_empty = empty, .rect = .{
+        .x = try std.fmt.parseInt(u16, rest[1], 10),
+        .y = try std.fmt.parseInt(u16, rest[2], 10),
+        .width = try std.fmt.parseInt(u16, rest[3], 10),
+        .height = try std.fmt.parseInt(u16, rest[4], 10),
+    } };
+}
+
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
     if (args.len == 1 or (args.len == 2 and std.mem.eql(u8, args[1], "--help"))) {
         try help(init.io);
+        return;
+    }
+    if (std.mem.eql(u8, args[1], "bitmap-16bpp")) {
+        if (args.len < 6 or !std.mem.eql(u8, args[2], "--input") or args[3].len == 0 or
+            !std.mem.eql(u8, args[4], "--output") or args[5].len == 0)
+        {
+            std.debug.print("ziggba-pack bitmap-16bpp: expected --input <image> --output <file>\n", .{});
+            std.process.exit(2);
+        }
+        const options = parseBitmapOptions(args[6..]) catch |err| {
+            std.debug.print("ziggba-pack bitmap-16bpp: {s}; use --help\n", .{@errorName(err)});
+            std.process.exit(2);
+        };
+        image.writeBitmap(allocator, init.io, args[3], options, args[5]) catch |err| {
+            std.debug.print("ziggba-pack bitmap-16bpp: '{s}' -> '{s}': {s}\n", .{ args[3], args[5], @errorName(err) });
+            std.process.exit(1);
+        };
         return;
     }
     if (std.mem.eql(u8, args[1], "font")) {
@@ -75,6 +105,7 @@ fn help(io: std.Io) !void {
         \\Usage:
         \\  ziggba-pack --help
         \\  ziggba-pack image-info --input <image>
+        \\  ziggba-pack bitmap-16bpp --input <image> --output <file> [--allow-empty] [--rect x y width height]
         \\  ziggba-pack font --input <image> --charset <name> --output <file>
         \\  ziggba-pack obj-tiles-4bpp --input <image> --output-dir <dir>
         \\
@@ -95,4 +126,12 @@ test "image-info requires exactly one input" {
 
 test {
     _ = image;
+}
+
+test "bitmap options require a complete u16 rectangle" {
+    const options = try parseBitmapOptions(&.{ "--allow-empty", "--rect", "1", "2", "0", "3" });
+    try std.testing.expect(options.allow_empty);
+    try std.testing.expectEqual(2, options.rect.?.y);
+    try std.testing.expectError(error.InvalidRect, parseBitmapOptions(&.{"--rect"}));
+    try std.testing.expectError(error.Overflow, parseBitmapOptions(&.{ "--rect", "0", "0", "65536", "1" }));
 }

@@ -21,40 +21,19 @@ pub const SavePaletteStep = struct {
         output_path: []const u8,
     };
 
-    step: std.Build.Step,
-    palette: []const ColorRgb555,
-    output_path: []const u8,
-
-    pub fn create(b: *std.Build, options: Options) *SavePaletteStep {
-        const step_name = options.name orelse b.fmt(
-            "SavePaletteStep {s}",
-            .{options.output_path},
-        );
-        const save_step = (b.allocator.create(SavePaletteStep) catch @panic("OOM"));
-        save_step.* = .{
-            .palette = options.palette,
-            .output_path = options.output_path,
-            .step = std.Build.Step.init(.{
-                .id = .custom,
-                .owner = b,
-                .makeFn = make,
-                .name = step_name,
-            }),
-        };
-        return save_step;
-    }
-
-    fn make(
-        step: *std.Build.Step,
-        make_options: std.Build.Step.MakeOptions,
-    ) !void {
-        const self: *SavePaletteStep = @fieldParentPtr("step", step);
-        const node_name = step.owner.fmt(
-            "Saving palette: {s}",
-            .{self.output_path},
-        );
-        var node = make_options.progress_node.start(node_name, 1);
-        defer node.end();
-        try savePalette(self.palette, self.output_path);
+    pub fn create(b: *std.Build, options: Options) *std.Build.Step.UpdateSourceFiles {
+        const export_step = b.addUpdateSourceFiles();
+        export_step.step.name = options.name orelse b.fmt("Export palette {s}", .{options.output_path});
+        export_step.addCopyFileToSource(addPalette(b, options.palette), options.output_path);
+        return export_step;
     }
 };
+
+/// Static palettes already contain the final colors. Snapshot them in the build cache.
+pub fn addPalette(b: *std.Build, palette: []const ColorRgb555) std.Build.LazyPath {
+    const bytes = b.allocator.alloc(u8, palette.len * 2) catch @panic("OOM");
+    for (palette, 0..) |color, i| {
+        std.mem.writeInt(u16, bytes[i * 2 ..][0..2], @bitCast(color), .little);
+    }
+    return b.addWriteFiles().add("palette.bin", bytes);
+}

@@ -1,3 +1,5 @@
+const bitmap = @import("../tools/ziggba-pack/bitmap.zig");
+const pack = @import("ziggba-pack.zig");
 const std = @import("std");
 const assert = @import("std").debug.assert;
 const ColorRgba32 = @import("color.zig").ColorRgba32;
@@ -46,7 +48,7 @@ pub const ConvertImageBitmap8BppOutput = struct {
     pub fn getPixelColor(self: Self, x: u16, y: u16) u8 {
         assert(x < self.width);
         assert(y < self.height);
-        return self.data[x + (y * self.width)];
+        return self.data[x + (@as(usize, y) * self.width)];
     }
 };
 
@@ -66,7 +68,7 @@ pub const ConvertImageBitmap16BppOutput = struct {
     pub fn getPixelColor(self: Self, x: u16, y: u16) ColorRgb555 {
         assert(x < self.width);
         assert(y < self.height);
-        return self.data[x + (y * self.width)];
+        return self.data[x + (@as(usize, y) * self.width)];
     }
 };
 
@@ -162,15 +164,17 @@ pub fn convertImageBitmap8Bpp(
     };
 }
 
-/// This is a convenience wrapper around `convertImageBitmap8Bpp` which accepts
+/// This is a convenience wrapper around `convertImageBitmap16Bpp` which accepts
 /// an image file path to read image data from.
 pub fn convertImageBitmap16BppPath(
     allocator: std.mem.Allocator,
     image_path: []const u8,
     options: ConvertImageBitmap16BppOptions,
 ) !ConvertImageBitmap16BppOutput {
-    var image = try Image.fromFilePath(allocator, image_path);
-    defer image.deinit();
+    var threaded: std.Io.Threaded = .init_single_threaded;
+    defer threaded.deinit();
+    var image = try Image.fromFilePath(allocator, threaded.io(), image_path);
+    defer image.deinit(allocator);
     return convertImageBitmap16Bpp(allocator, image, options);
 }
 
@@ -183,11 +187,18 @@ pub fn convertSaveImageBitmap16BppPath(
     output_path: []const u8,
     options: ConvertImageBitmap16BppOptions,
 ) !void {
-    const tiles_data = try convertImageBitmap16BppPath(allocator, image_path, options);
-    defer allocator.free(tiles_data.data);
-    var file = try std.fs.cwd().createFile(output_path, .{});
-    defer file.close();
-    try file.writeAll(tiles_data.data);
+    const pixels = try convertImageBitmap16BppPath(allocator, image_path, options);
+    defer allocator.free(pixels.data);
+    var threaded: std.Io.Threaded = .init_single_threaded;
+    defer threaded.deinit();
+    try std.Io.Dir.cwd().writeFile(threaded.io(), .{ .sub_path = output_path, .data = std.mem.sliceAsBytes(pixels.data) });
+}
+
+fn bitmapOptions(options: ConvertImageBitmap16BppOptions) bitmap.Options {
+    return .{
+        .allow_empty = options.allow_empty,
+        .rect = if (options.rect) |r| .{ .x = r.x, .y = r.y, .width = r.width, .height = r.height } else null,
+    };
 }
 
 /// Convert an arbitrary image to uncompressed bitmap data which may be
@@ -197,36 +208,9 @@ pub fn convertImageBitmap16Bpp(
     image: Image,
     options: ConvertImageBitmap16BppOptions,
 ) !ConvertImageBitmap16BppOutput {
-    // Validate image and handle size
-    if (!image.isValid()) {
-        return ConvertImageBitmap16BppError.InvalidImage;
-    } else if (!options.allow_empty and image.isEmpty()) {
-        return ConvertImageBitmap16BppError.EmptyImage;
-    }
-    const rect: RectU16 = options.rect orelse image.getRect();
-    if (!image.getRect().containsRect(rect)) {
-        return ConvertImageBitmap16BppError.InvalidRect;
-    }
-    // Encode image data
-    var data = try allocator.alloc(ColorRgb555, image.getSizePixels());
-    for (0..rect.height) |pixel_y| {
-        for (0..rect.width) |pixel_x| {
-            const image_x: u16 = @intCast(pixel_x + rect.x);
-            const image_y: u16 = @intCast(pixel_y + rect.y);
-            const i = image_x + (image_y * image.getWidth());
-            data[i] = options.quantizer.get(.{
-                .color = image.getPixelColor(image_x, image_y),
-                .x = image_x,
-                .y = image_y,
-            });
-        }
-    }
-    // All done
-    return ConvertImageBitmap16BppOutput{
-        .data = data,
-        .width = rect.width,
-        .height = rect.height,
-    };
+    const data = try bitmap.encode(ColorRgb555, allocator, image.data, bitmapOptions(options), options.quantizer);
+    const rect = options.rect orelse image.getRect();
+    return .{ .data = data, .width = rect.width, .height = rect.height };
 }
 
 /// Convert an image as a build step.
@@ -296,47 +280,58 @@ pub const ConvertImageBitmap16BppStep = struct {
         options: ConvertImageBitmap16BppOptions,
     };
 
-    step: std.Build.Step,
-    image_path: []const u8,
-    output_path: []const u8,
-    options: ConvertImageBitmap16BppOptions,
-
-    pub fn create(b: *std.Build, options: Options) *ConvertImageBitmap16BppStep {
-        const step_name = options.name orelse b.fmt(
-            "ConvertImageBitmap16BppStep {s} -> {s}",
-            .{ options.image_path, options.output_path },
-        );
-        const convert_step = (b.allocator.create(ConvertImageBitmap16BppStep) catch @panic("OOM"));
-        convert_step.* = .{
-            .image_path = options.image_path,
-            .output_path = options.output_path,
-            .options = options.options,
-            .step = std.Build.Step.init(.{
-                .id = .custom,
-                .owner = b,
-                .makeFn = make,
-                .name = step_name,
-            }),
-        };
-        return convert_step;
-    }
-
-    fn make(
-        step: *std.Build.Step,
-        make_options: std.Build.Step.MakeOptions,
-    ) !void {
-        const self: *ConvertImageBitmap16BppStep = @fieldParentPtr("step", step);
-        const node_name = step.owner.fmt(
-            "Converting image tiles: {s} -> {s}",
-            .{ self.image_path, self.output_path },
-        );
-        var node = make_options.progress_node.start(node_name, 1);
-        defer node.end();
-        try convertSaveImageBitmap16BppPath(
-            step.owner.allocator,
-            self.image_path,
-            self.output_path,
-            self.options,
-        );
+    pub fn create(b: *std.Build, tool: *std.Build.Step.Compile, options: Options) *std.Build.Step.UpdateSourceFiles {
+        const export_step = b.addUpdateSourceFiles();
+        export_step.step.name = options.name orelse b.fmt("Export bitmap {s}", .{options.output_path});
+        if (options.options.quantizer.vtable.get != @import("color.zig").ColorQuantizerLinear.get) {
+            const fail = b.addFail("bitmap-16bpp requires ColorQuantizerLinear. Use convertImageBitmap16Bpp for custom quantizers.");
+            export_step.step.dependOn(&fail.step);
+            return export_step;
+        }
+        const source: std.Build.LazyPath = if (std.fs.path.isAbsolute(options.image_path))
+            .{ .cwd_relative = options.image_path }
+        else
+            b.path(options.image_path);
+        const output = pack.addBitmap16Bpp(b, tool, source, bitmapOptions(options.options));
+        export_step.addCopyFileToSource(output, options.output_path);
+        return export_step;
     }
 };
+
+test "RGB555 bitmap crops are compact and match the SDK linear quantizer" {
+    const allocator = std.testing.allocator;
+    var pixels = [_]u8{
+        0, 0, 0, 255, 255, 0, 0,   255, 0, 255, 0,   255,
+        0, 0, 0, 255, 0,   0, 255, 255, 7, 128, 248, 255,
+    };
+    const source = Image{ .data = .{ .RGBA = .{
+        .pixels = &pixels,
+        .stride = 12,
+        .rect = .init(0, 0, 3, 2),
+    } } };
+    const linear = @import("color.zig").ColorQuantizerLinear.init();
+    const options = ConvertImageBitmap16BppOptions{
+        .rect = .init(1, 0, 2, 2),
+        .quantizer = linear.quantizer(),
+    };
+    const result = try convertImageBitmap16Bpp(allocator, source, options);
+    defer allocator.free(result.data);
+    try std.testing.expectEqual(4, result.data.len);
+    try std.testing.expectEqual(ColorRgb555.blue, result.getPixelColor(0, 1));
+    const packed_pixels = try bitmap.encode(u16, allocator, source.data, bitmapOptions(options), null);
+    defer allocator.free(packed_pixels);
+    try std.testing.expectEqualSlices(u8, &.{ 31, 0, 224, 3, 0, 124, 0, 126 }, std.mem.sliceAsBytes(packed_pixels));
+    for (result.data, packed_pixels) |color, word| {
+        try std.testing.expectEqual(@as(u16, @bitCast(color)), std.mem.littleToNative(u16, word));
+    }
+    var crop = bitmapOptions(options);
+    crop.rect.?.x = 65535;
+    try std.testing.expectError(error.InvalidRect, bitmap.encode(u16, allocator, source.data, crop, null));
+    crop.rect.?.x = 0;
+    crop.rect.?.width = 0;
+    try std.testing.expectError(error.EmptyImage, bitmap.encode(u16, allocator, source.data, crop, null));
+    crop.allow_empty = true;
+    const empty = try bitmap.encode(u16, allocator, source.data, crop, null);
+    defer allocator.free(empty);
+    try std.testing.expectEqual(0, empty.len);
+}

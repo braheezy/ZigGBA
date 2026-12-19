@@ -45,3 +45,19 @@ pub fn addFont(b: *std.Build, tool: *std.Build.Step.Compile, source: std.Build.L
     run.addArgs(&.{ "--charset", charset, "--output" });
     return run.addOutputFileArg("font_" ++ charset ++ ".bin");
 }
+
+pub const BitmapOptions = @import("../tools/ziggba-pack/bitmap.zig").Options;
+
+/// Convert a source image into a row-major, little-endian RGB555 bitmap.
+pub fn addBitmap16Bpp(b: *std.Build, tool: *std.Build.Step.Compile, source: std.Build.LazyPath, options: BitmapOptions) std.Build.LazyPath {
+    const run = b.addRunArtifact(tool);
+    run.addArgs(&.{ "bitmap-16bpp", "--input" });
+    run.addFileArg(source);
+    run.addArg("--output");
+    const output = run.addOutputFileArg("bitmap.bin");
+    if (options.allow_empty) run.addArg("--allow-empty");
+    if (options.rect) |r| {
+        run.addArgs(&.{ "--rect", b.fmt("{d}", .{r.x}), b.fmt("{d}", .{r.y}), b.fmt("{d}", .{r.width}), b.fmt("{d}", .{r.height}) });
+    }
+    return output;
+}
