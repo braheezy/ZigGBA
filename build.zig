@@ -297,10 +297,16 @@ pub fn build(std_b: *std.Build) void {
 
     // Build font data with `zig build font`.
     const font_step = std_b.step("font", "Build fonts for gba.text");
-    font_step.dependOn(&b.addBuildFontsStep().step);
+    const fonts = b.addBuildFontsStep();
+    const install_fonts = std_b.addInstallDirectory(.{
+        .source_dir = fonts.getDirectory(),
+        .install_dir = .prefix,
+        .install_subdir = "fonts",
+    });
+    font_step.dependOn(&install_fonts.step);
 
-    // Build all examples.
-    buildExamples(b);
+    // Published packages omit examples, including images read during configuration.
+    if (std_b.dep_prefix.len == 0) buildExamples(b);
 
     const host_target = std_b.standardTargetOptions(.{});
     const optimize = std_b.standardOptimizeOption(.{});

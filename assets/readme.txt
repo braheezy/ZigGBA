@@ -1,6 +1,7 @@
 Files in this directory are used by the `gba.text` API.
 
-Run `zig build font` to generate 1bpp bitmap files ready for embedding into a ROM.
+ROM builds generate the selected 1bpp fonts automatically.
+Run `zig build font` to export all eight binaries to zig-out/fonts/.
 
 font_latin
     Contains glyphs for Unicode code points 0x20 to 0x7f.

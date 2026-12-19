@@ -1,4 +1,5 @@
 const std = @import("std");
+const font = @import("font.zig");
 const image = @import("image.zig");
 
 fn parseImageArgs(args: []const []const u8) ![]const u8 {
@@ -14,6 +15,23 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(allocator);
     if (args.len == 1 or (args.len == 2 and std.mem.eql(u8, args[1], "--help"))) {
         try help(init.io);
+        return;
+    }
+    if (std.mem.eql(u8, args[1], "font")) {
+        if (args.len != 8 or !std.mem.eql(u8, args[2], "--input") or args[3].len == 0 or
+            !std.mem.eql(u8, args[4], "--charset") or !std.mem.eql(u8, args[6], "--output") or args[7].len == 0)
+        {
+            std.debug.print("ziggba-pack font: expected --input <image> --charset <name> --output <file>\n", .{});
+            std.process.exit(2);
+        }
+        const charset = font.find(args[5]) orelse {
+            std.debug.print("ziggba-pack font: unknown charset '{s}'\n", .{args[5]});
+            std.process.exit(2);
+        };
+        image.writeFont(allocator, init.io, args[3], charset, args[7]) catch |err| {
+            std.debug.print("ziggba-pack font: {s} '{s}' -> '{s}': {s}\n", .{ charset.name, args[3], args[7], @errorName(err) });
+            std.process.exit(1);
+        };
         return;
     }
     if (std.mem.eql(u8, args[1], "obj-tiles-4bpp")) {
@@ -57,6 +75,7 @@ fn help(io: std.Io) !void {
         \\Usage:
         \\  ziggba-pack --help
         \\  ziggba-pack image-info --input <image>
+        \\  ziggba-pack font --input <image> --charset <name> --output <file>
         \\  ziggba-pack obj-tiles-4bpp --input <image> --output-dir <dir>
         \\
         \\image-info decodes a PNG, JPEG, QOI, or BMP and writes its width and
