@@ -28,13 +28,20 @@ pub fn addImageInfo(b: *std.Build, tool: *std.Build.Step.Compile, source_file: s
     return run.captureStdOut(.{ .basename = "image-info.zon" });
 }
 
-/// Generate the module and its embedded files in one cacheable run.
-pub fn addObjTiles4Bpp(b: *std.Build, tool: *std.Build.Step.Compile, source_file: std.Build.LazyPath) std.Build.LazyPath {
+/// One tracked input and one generated directory per asset. Serialize now
+/// while caller-owned palette slices are still valid.
+pub fn addImageAsset(b: *std.Build, tool: *std.Build.Step.Compile, source_file: std.Build.LazyPath, options: indexed.asset.Options) std.Build.LazyPath {
     const run = b.addRunArtifact(tool);
-    run.addArgs(&.{ "obj-tiles-4bpp", "--input" });
+    run.addArgs(&.{ "image-asset", "--input" });
     run.addFileArg(source_file);
+    run.addArg("--options");
+    addZonArg(run, options);
     run.addArg("--output-dir");
-    return run.addOutputDirectoryArg("obj-tiles");
+    return run.addOutputDirectoryArg("image-asset");
+}
+
+pub fn addObjTiles4Bpp(b: *std.Build, tool: *std.Build.Step.Compile, source_file: std.Build.LazyPath) std.Build.LazyPath {
+    return addImageAsset(b, tool, source_file, .{});
 }
 
 /// Track the sheet and the selected region independently (Latin shares a sheet).
@@ -67,7 +74,7 @@ const indexed = @import("../indexed.zig");
 fn addZonArg(run: *std.Build.Step.Run, value: anytype) void {
     var buffer: std.Io.Writer.Allocating = .init(run.step.owner.allocator);
     defer buffer.deinit();
-    std.zon.stringify.serialize(value, .{}, &buffer.writer) catch @panic("OOM");
+    std.zon.stringify.serialize(value, .{ .whitespace = false, .emit_default_optional_fields = false }, &buffer.writer) catch @panic("OOM");
     run.addArg(buffer.written());
 }
 

@@ -1,5 +1,5 @@
 const std = @import("std");
-const Image = @import("image.zig").Image;
+const Image = @import("image_source.zig").Image;
 const Palettizer = @import("color.zig").Palettizer;
 const BackgroundSize = @import("../src/gba/display/mod.zig").BackgroundSize;
 const Screenblock = @import("../src/gba/display/mod.zig").Screenblock;
