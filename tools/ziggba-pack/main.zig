@@ -30,6 +30,16 @@ pub fn main(init: std.process.Init) !void {
         try help(init.io);
         return;
     }
+    if (std.mem.eql(u8, args[1], "indexed")) {
+        @import("indexed").run(allocator, init.io, args[2..]) catch |err| {
+            std.debug.print("ziggba-pack indexed: {s}\n", .{@errorName(err)});
+            std.process.exit(switch (err) {
+                error.ParseZon, error.InvalidArguments, error.InvalidPalette => 2,
+                else => 1,
+            });
+        };
+        return;
+    }
     if (std.mem.eql(u8, args[1], "bitmap-16bpp")) {
         if (args.len < 6 or !std.mem.eql(u8, args[2], "--input") or args[3].len == 0 or
             !std.mem.eql(u8, args[4], "--output") or args[5].len == 0)
@@ -105,9 +115,14 @@ fn help(io: std.Io) !void {
         \\Usage:
         \\  ziggba-pack --help
         \\  ziggba-pack image-info --input <image>
+        \\  ziggba-pack indexed --output-dir <dir> <palette-zon> [<options-zon> <image>]...
         \\  ziggba-pack bitmap-16bpp --input <image> --output <file> [--allow-empty] [--rect x y width height]
         \\  ziggba-pack font --input <image> --charset <name> --output <file>
         \\  ziggba-pack obj-tiles-4bpp --input <image> --output-dir <dir>
+        \\
+        \\indexed accepts inline ZON, e.g. '.{ .limit = 16 }' '.{ .format = .tiles4 }' sprite.png
+        \\It writes palette.bin and numbered files in input order (0.bin, 1.bin, ...).
+        \\Formats: bitmap8, tiles4, tiles8, tilemap4 (also writes 0.map, etc.).
         \\
         \\image-info decodes a PNG, JPEG, QOI, or BMP and writes its width and
         \\height to stdout as ZON. No conversion output is written to the source tree.
@@ -134,4 +149,46 @@ test "bitmap options require a complete u16 rectangle" {
     try std.testing.expectEqual(2, options.rect.?.y);
     try std.testing.expectError(error.InvalidRect, parseBitmapOptions(&.{"--rect"}));
     try std.testing.expectError(error.Overflow, parseBitmapOptions(&.{ "--rect", "0", "0", "65536", "1" }));
+}
+
+test "indexed images share palette order across bitmap, both tile sizes and tilemap" {
+    const io = std.testing.io;
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    // Two identical 8x8 tiles in each sheet. First pixel, then runs of 62, 62, 3.
+    const header = "qoif\x00\x00\x00\x10\x00\x00\x00\x08\x04\x00\xff";
+    const tail = "\xfd\xfd\xc2\x00\x00\x00\x00\x00\x00\x00\x01";
+    try tmp.dir.writeFile(io, .{ .sub_path = "red.qoi", .data = header ++ "\xff\x00\x00\xff" ++ tail });
+    try tmp.dir.writeFile(io, .{ .sub_path = "green.qoi", .data = header ++ "\x00\xff\x00\xff" ++ tail });
+    const dir = try tmp.dir.realPathFileAlloc(io, ".", allocator);
+    defer allocator.free(dir);
+    const red = try tmp.dir.realPathFileAlloc(io, "red.qoi", allocator);
+    defer allocator.free(red);
+    const green = try tmp.dir.realPathFileAlloc(io, "green.qoi", allocator);
+    defer allocator.free(green);
+
+    try @import("indexed").run(allocator, io, &.{
+        "--output-dir",
+        dir,
+        ".{ .limit = 16 }",
+        ".{ .format = .bitmap8, .rect = .{ .x = 1, .y = 2, .width = 2, .height = 1 } }",
+        red,
+        ".{ .format = .tiles4 }",
+        green,
+        ".{ .format = .tiles8 }",
+        red,
+        ".{ .format = .tilemap4, .palette = 3 }",
+        green,
+    });
+    var buf: [2049]u8 = undefined;
+    try std.testing.expectEqualSlices(u8, &.{ 0, 0, 31, 0, 224, 3 }, try tmp.dir.readFile(io, "palette.bin", &buf));
+    try std.testing.expectEqualSlices(u8, &.{ 1, 1 }, try tmp.dir.readFile(io, "0.bin", &buf));
+    try std.testing.expectEqualSlices(u8, &@as([64]u8, @splat(0x22)), try tmp.dir.readFile(io, "1.bin", &buf));
+    try std.testing.expectEqualSlices(u8, &@as([128]u8, @splat(1)), try tmp.dir.readFile(io, "2.bin", &buf));
+    try std.testing.expectEqualSlices(u8, &@as([32]u8, @splat(0x22)), try tmp.dir.readFile(io, "3.bin", &buf));
+    const map = try tmp.dir.readFile(io, "3.map", &buf);
+    try std.testing.expectEqual(2048, map.len);
+    try std.testing.expectEqualSlices(u8, &.{ 0, 0x30, 0, 0x30 }, map[0..4]);
 }

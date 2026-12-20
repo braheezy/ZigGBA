@@ -1,6 +1,6 @@
 //! Image inspection and file I/O for asset conversion.
 const std = @import("std");
-const zpix = @import("zpix");
+const zpix = @import("indexed").zpix;
 
 pub const Info = struct {
     width: u32,

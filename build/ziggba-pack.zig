@@ -3,8 +3,8 @@ const std = @import("std");
 
 /// package_root belongs to ZigGBA, while b may belong to a consuming game.
 pub fn createExecutable(b: *std.Build, package_root: std.Build.LazyPath) *std.Build.Step.Compile {
-    const zpix = b.createModule(.{
-        .root_source_file = package_root.path(b, "build/zpix/root.zig"),
+    const indexed_module = b.createModule(.{
+        .root_source_file = package_root.path(b, "indexed.zig"),
         .target = b.graph.host,
         .optimize = .ReleaseSafe,
     });
@@ -14,7 +14,7 @@ pub fn createExecutable(b: *std.Build, package_root: std.Build.LazyPath) *std.Bu
             .root_source_file = package_root.path(b, "tools/ziggba-pack/main.zig"),
             .target = b.graph.host,
             .optimize = .ReleaseSafe,
-            .imports = &.{.{ .name = "zpix", .module = zpix }},
+            .imports = &.{.{ .name = "indexed", .module = indexed_module }},
         }),
     });
 }
@@ -61,3 +61,48 @@ pub fn addBitmap16Bpp(b: *std.Build, tool: *std.Build.Step.Compile, source: std.
     }
     return output;
 }
+
+const indexed = @import("../indexed.zig");
+
+fn addZonArg(run: *std.Build.Step.Run, value: anytype) void {
+    var buffer: std.Io.Writer.Allocating = .init(run.step.owner.allocator);
+    defer buffer.deinit();
+    std.zon.stringify.serialize(value, .{}, &buffer.writer) catch @panic("OOM");
+    run.addArg(buffer.written());
+}
+
+/// Images sharing a palette are encoded in registration order by one run.
+/// Each input and its options participate in the cache key.
+pub const IndexedImages = struct {
+    run: *std.Build.Step.Run,
+    dir: std.Build.LazyPath,
+    palette: std.Build.LazyPath,
+    count: usize = 0,
+
+    pub const Output = struct {
+        data: std.Build.LazyPath,
+        map: ?std.Build.LazyPath,
+    };
+
+    pub fn create(b: *std.Build, tool: *std.Build.Step.Compile, config: indexed.Palette) *IndexedImages {
+        const run = b.addRunArtifact(tool);
+        run.addArgs(&.{ "indexed", "--output-dir" });
+        const dir = run.addOutputDirectoryArg("indexed");
+        addZonArg(run, config);
+        const group = b.allocator.create(IndexedImages) catch @panic("OOM");
+        group.* = .{ .run = run, .dir = dir, .palette = dir.path(b, "palette.bin") };
+        return group;
+    }
+
+    pub fn add(self: *IndexedImages, source: std.Build.LazyPath, options: indexed.Options) Output {
+        const b = self.run.step.owner;
+        addZonArg(self.run, options);
+        self.run.addFileArg(source);
+        const i = self.count;
+        self.count += 1;
+        return .{
+            .data = self.dir.path(b, b.fmt("{d}.bin", .{i})),
+            .map = if (options.format == .tilemap4) self.dir.path(b, b.fmt("{d}.map", .{i})) else null,
+        };
+    }
+};
