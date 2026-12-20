@@ -435,17 +435,28 @@ pub const GbaBuild = struct {
         return image.ConvertImageBitmap8BppStep.create(self.b, options);
     }
 
+    /// Generate a direct-color bitmap for modes 3 and 5 using linear RGB555 conversion.
+    pub fn addBitmap16Bpp(self: GbaBuild, source: std.Build.LazyPath, options: pack.BitmapOptions) std.Build.LazyPath {
+        return pack.addBitmap16Bpp(self.b, self.getPackTool(), source, options);
+    }
+
+    /// Generate a palette from colors known when configuring the build.
+    pub fn addPalette(self: GbaBuild, palette: []const color.ColorRgb555) std.Build.LazyPath {
+        return @import("build/color_palette.zig").addPalette(self.b, palette);
+    }
+
+    /// Export a linear bitmap to an explicit path. Prefer addBitmap16Bpp for embedding.
     pub fn addConvertImageBitmap16BppStep(
         self: GbaBuild,
         options: image.ConvertImageBitmap16BppStep.Options,
-    ) *image.ConvertImageBitmap16BppStep {
-        return image.ConvertImageBitmap16BppStep.create(self.b, options);
+    ) *std.Build.Step.UpdateSourceFiles {
+        return image.ConvertImageBitmap16BppStep.create(self.b, self.getPackTool(), options);
     }
 
     pub fn addSavePaletteStep(
         self: GbaBuild,
         options: color.SavePaletteStep.Options,
-    ) *color.SavePaletteStep {
+    ) *std.Build.Step.UpdateSourceFiles {
         return color.SavePaletteStep.create(self.b, options);
     }
 
@@ -583,11 +594,8 @@ pub const GbaExecutable = struct {
     pub fn addConvertImageBitmap16BppStep(
         self: *GbaExecutable,
         options: image.ConvertImageBitmap16BppStep.Options,
-    ) *image.ConvertImageBitmap16BppStep {
-        const step = image.ConvertImageBitmap16BppStep.create(
-            self.getOwner(),
-            options,
-        );
+    ) *std.Build.Step.UpdateSourceFiles {
+        const step = self.b.addConvertImageBitmap16BppStep(options);
         self.dependOn(&step.step);
         return step;
     }
@@ -596,11 +604,8 @@ pub const GbaExecutable = struct {
     pub fn addSavePaletteStep(
         self: *GbaExecutable,
         options: color.SavePaletteStep.Options,
-    ) *color.SavePaletteStep {
-        const step = color.SavePaletteStep.create(
-            self.getOwner(),
-            options,
-        );
+    ) *std.Build.Step.UpdateSourceFiles {
+        const step = self.b.addSavePaletteStep(options);
         self.dependOn(&step.step);
         return step;
     }

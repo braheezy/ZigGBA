@@ -83,3 +83,13 @@ test "font headers point to cropped narrow and wide rows after blank glyphs" {
     }, data);
     try std.testing.expectError(error.FontOutsideImage, font.encode(allocator, source, font.find("latin").?.layout));
 }
+
+const bitmap = @import("bitmap.zig");
+
+pub fn writeBitmap(allocator: std.mem.Allocator, io: std.Io, path: []const u8, options: bitmap.Options, output: []const u8) !void {
+    var source = try zpix.fromFilePath(allocator, io, path);
+    defer source.free(allocator);
+    const pixels = try bitmap.encode(u16, allocator, source, options, null);
+    defer allocator.free(pixels);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = output, .data = std.mem.sliceAsBytes(pixels) });
+}
