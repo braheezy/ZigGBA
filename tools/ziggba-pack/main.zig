@@ -10,7 +10,7 @@ fn parseImageArgs(args: []const []const u8) ![]const u8 {
     return args[1];
 }
 
-fn parseBitmapOptions(args: []const []const u8) !@import("bitmap.zig").Options {
+fn parseBitmapOptions(args: []const []const u8) !@import("indexed").direct_bitmap.Options {
     const empty = args.len > 0 and std.mem.eql(u8, args[0], "--allow-empty");
     const rest = args[@intFromBool(empty)..];
     if (rest.len == 0) return .{ .allow_empty = empty };
@@ -74,15 +74,23 @@ pub fn main(init: std.process.Init) !void {
         };
         return;
     }
-    if (std.mem.eql(u8, args[1], "obj-tiles-4bpp")) {
-        if (args.len != 6 or !std.mem.eql(u8, args[2], "--input") or args[3].len == 0 or
-            !std.mem.eql(u8, args[4], "--output-dir") or args[5].len == 0)
+    const default_obj = std.mem.eql(u8, args[1], "obj-tiles-4bpp");
+    if (default_obj or std.mem.eql(u8, args[1], "image-asset")) {
+        const asset = @import("indexed").asset;
+        const out: usize = if (default_obj) 5 else 7;
+        if (args.len != out + 1 or !std.mem.eql(u8, args[2], "--input") or args[3].len == 0 or
+            (!default_obj and !std.mem.eql(u8, args[4], "--options")) or
+            !std.mem.eql(u8, args[out - 1], "--output-dir") or args[out].len == 0)
         {
-            std.debug.print("ziggba-pack obj-tiles-4bpp: expected --input <image> --output-dir <dir>\n", .{});
+            std.debug.print("ziggba-pack {s}: invalid arguments, use --help\n", .{args[1]});
             std.process.exit(2);
         }
-        image.writeObj(allocator, init.io, args[3], args[5]) catch |err| {
-            std.debug.print("ziggba-pack obj-tiles-4bpp: '{s}' -> '{s}': {s}\n", .{ args[3], args[5], @errorName(err) });
+        const options: asset.Options = if (default_obj) .{} else std.zon.parse.fromSliceAlloc(asset.Options, allocator, args[5], null, .{}) catch |err| {
+            std.debug.print("ziggba-pack image-asset: invalid options for '{s}': {s}\n", .{ args[3], @errorName(err) });
+            std.process.exit(2);
+        };
+        asset.write(allocator, init.io, args[3], args[out], options) catch |err| {
+            std.debug.print("ziggba-pack {s}: '{s}' -> '{s}': {s}\n", .{ args[1], args[3], args[out], @errorName(err) });
             std.process.exit(1);
         };
         return;
@@ -119,6 +127,7 @@ fn help(io: std.Io) !void {
         \\  ziggba-pack bitmap-16bpp --input <image> --output <file> [--allow-empty] [--rect x y width height]
         \\  ziggba-pack font --input <image> --charset <name> --output <file>
         \\  ziggba-pack obj-tiles-4bpp --input <image> --output-dir <dir>
+        \\  ziggba-pack image-asset --input <image> --options <zon> --output-dir <dir>
         \\
         \\indexed accepts inline ZON, e.g. '.{ .limit = 16 }' '.{ .format = .tiles4 }' sprite.png
         \\It writes palette.bin and numbered files in input order (0.bin, 1.bin, ...).
@@ -191,4 +200,42 @@ test "indexed images share palette order across bitmap, both tile sizes and tile
     const map = try tmp.dir.readFile(io, "3.map", &buf);
     try std.testing.expectEqual(2048, map.len);
     try std.testing.expectEqualSlices(u8, &.{ 0, 0x30, 0, 0x30 }, map[0..4]);
+}
+
+test "image assets generate typed modules and only the requested output variants" {
+    const asset = @import("indexed").asset;
+    const io = std.testing.io;
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sheet = "qoif\x00\x00\x00\x10\x00\x00\x00\x08\x04\x00" ++
+        "\xff\xff\x00\x00\xff\xfd\xfd\xc2\x00\x00\x00\x00\x00\x00\x00\x01";
+    try tmp.dir.writeFile(io, .{ .sub_path = "sheet.qoi", .data = sheet });
+    const input = try tmp.dir.realPathFileAlloc(io, "sheet.qoi", allocator);
+    defer allocator.free(input);
+    const dir = try tmp.dir.realPathFileAlloc(io, ".", allocator);
+    defer allocator.free(dir);
+
+    const options = try std.zon.parse.fromSliceAlloc(asset.Options, allocator,
+        \\.{
+        \\    .format = .bg_tilemap_4bpp,
+        \\    .tilemap = .{ .palette_bank = 3, .dedupe = true },
+        \\    .transforms = .{ .palette = .{ .lz77 = .{ .vram_safe = false } } },
+        \\}
+    , null, .{});
+    defer std.zon.parse.free(allocator, options);
+    try asset.write(allocator, io, input, dir, options);
+    var buf: [4096]u8 = undefined;
+    const info = try tmp.dir.readFile(io, "image-info.zon", &buf);
+    try std.testing.expectEqualStrings(".{ .width = 16, .height = 8 }\n", info);
+    const tiles = try tmp.dir.readFile(io, "tiles.bin", &buf);
+    try std.testing.expectEqualSlices(u8, &@as([32]u8, @splat(0x11)), tiles);
+    const map = try tmp.dir.readFile(io, "map.bin", &buf);
+    try std.testing.expectEqualSlices(u8, &.{ 0, 0x30, 0, 0x30 }, map[0..4]);
+    const palette = try tmp.dir.readFile(io, "palette.lz77", &buf);
+    try std.testing.expectEqualSlices(u8, &.{ 0x10, 32, 0, 0 }, palette[0..4]);
+    try std.testing.expectError(error.FileNotFound, tmp.dir.readFile(io, "palette.bin", &buf));
+    const module = try tmp.dir.readFile(io, "asset.zig", &buf);
+    try std.testing.expect(std.mem.indexOf(u8, module, "@embedFile(\"palette.lz77\")") != null);
+    try std.testing.expect(std.mem.endsWith(u8, module, "\n"));
 }

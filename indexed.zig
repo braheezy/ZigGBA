@@ -1,5 +1,7 @@
 //! A palette and its images are one ordered conversion. The palette is built
 //! from full RGBA colors and quantized only after the last input.
+pub const asset = @import("build/image_asset_convert.zig");
+pub const direct_bitmap = @import("tools/ziggba-pack/bitmap.zig");
 pub const zpix = @import("build/zpix/root.zig");
 const std = @import("std");
 const color = @import("build/color.zig");
