@@ -1,5 +1,5 @@
 const std = @import("std");
-const Image = @import("image.zig").Image;
+const Image = @import("image_source.zig").Image;
 const ColorRgba32 = @import("color.zig").ColorRgba32;
 const Palettizer = @import("color.zig").Palettizer;
 const Tile4Bpp = @import("../src/gba/display/mod.zig").Tile4Bpp;
@@ -122,6 +122,7 @@ pub fn convertImageTiles4Bpp(
         options,
     );
     const tiles = try allocator.alloc(Tile4Bpp, tile_count);
+    errdefer allocator.free(tiles);
     const image_width_tiles = image.getWidth() >> 3;
     for (0..tile_count) |tile_i| {
         for (0..8) |tile_pixel_y| {
@@ -198,6 +199,7 @@ pub fn convertImageTiles8Bpp(
         options,
     );
     const tiles = try allocator.alloc(Tile8Bpp, tile_count);
+    errdefer allocator.free(tiles);
     const image_width_tiles = image.getWidth() >> 3;
     for (0..tile_count) |tile_i| {
         for (0..8) |tile_pixel_y| {
@@ -228,54 +230,6 @@ pub const ConvertImageTiles4BppStep = struct {
         output_path: []const u8,
         options: ConvertImageTiles4BppOptions,
     };
-
-    step: std.Build.Step,
-    image_path: []const u8,
-    output_path: []const u8,
-    options: ConvertImageTiles4BppOptions,
-
-    pub fn create(b: *std.Build, options: Options) *ConvertImageTiles4BppStep {
-        const step_name = options.name orelse b.fmt(
-            "ConvertImageTiles4BppStep {s} -> {s}",
-            .{ options.image_path, options.output_path },
-        );
-        const convert_step = (b.allocator.create(ConvertImageTiles4BppStep) catch @panic("OOM"));
-        convert_step.* = .{
-            .image_path = options.image_path,
-            .output_path = options.output_path,
-            .options = options.options,
-            .step = std.Build.Step.init(.{
-                .id = .custom,
-                .owner = b,
-                .makeFn = make,
-                .name = step_name,
-            }),
-        };
-        return convert_step;
-    }
-
-    fn make(
-        step: *std.Build.Step,
-        make_options: std.Build.Step.MakeOptions,
-    ) !void {
-        const self: *ConvertImageTiles4BppStep = @fieldParentPtr("step", step);
-        const node_name = step.owner.fmt(
-            "Converting image tiles: {s} -> {s}",
-            .{ self.image_path, self.output_path },
-        );
-        var node = make_options.progress_node.start(node_name, 1);
-        defer node.end();
-
-        var threaded: std.Io.Threaded = .init_single_threaded;
-        defer threaded.deinit();
-        try convertSaveImageTiles4BppPath(
-            step.owner.allocator,
-            threaded.io(),
-            self.image_path,
-            self.output_path,
-            self.options,
-        );
-    }
 };
 
 /// Convert an image as a build step.
@@ -286,52 +240,4 @@ pub const ConvertImageTiles8BppStep = struct {
         output_path: []const u8,
         options: ConvertImageTiles8BppOptions,
     };
-
-    step: std.Build.Step,
-    image_path: []const u8,
-    output_path: []const u8,
-    options: ConvertImageTiles8BppOptions,
-
-    pub fn create(b: *std.Build, options: Options) *ConvertImageTiles8BppStep {
-        const step_name = options.name orelse b.fmt(
-            "ConvertImageTiles8BppStep {s} -> {s}",
-            .{ options.image_path, options.output_path },
-        );
-        const convert_step = (b.allocator.create(ConvertImageTiles8BppStep) catch @panic("OOM"));
-        convert_step.* = .{
-            .image_path = options.image_path,
-            .output_path = options.output_path,
-            .options = options.options,
-            .step = std.Build.Step.init(.{
-                .id = .custom,
-                .owner = b,
-                .makeFn = make,
-                .name = step_name,
-            }),
-        };
-        return convert_step;
-    }
-
-    fn make(
-        step: *std.Build.Step,
-        make_options: std.Build.Step.MakeOptions,
-    ) !void {
-        const self: *ConvertImageTiles8BppStep = @fieldParentPtr("step", step);
-        const node_name = step.owner.fmt(
-            "Converting image tiles: {s} -> {s}",
-            .{ self.image_path, self.output_path },
-        );
-        var node = make_options.progress_node.start(node_name, 1);
-        defer node.end();
-
-        var threaded: std.Io.Threaded = .init_single_threaded;
-        defer threaded.deinit();
-        try convertSaveImageTiles8BppPath(
-            step.owner.allocator,
-            threaded.io(),
-            self.image_path,
-            self.output_path,
-            self.options,
-        );
-    }
 };

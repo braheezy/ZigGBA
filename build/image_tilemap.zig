@@ -1,5 +1,5 @@
 const std = @import("std");
-const Image = @import("image.zig").Image;
+const Image = @import("image_source.zig").Image;
 const Palettizer = @import("color.zig").Palettizer;
 const Screenblock = @import("../src/gba/display/mod.zig").Screenblock;
 const Tile4Bpp = @import("../src/gba/display/mod.zig").Tile4Bpp;
@@ -111,11 +111,13 @@ pub fn convertImageTilemap4Bpp(
         for (0..source_width_tiles) |source_x| {
             const tile = try readTile4Bpp(image, @intCast(source_x), @intCast(source_y), options.palettizer);
             const match = try findOrAppendTile(allocator, &tiles, tile, options.dedupe, options.dedupe_flips);
-            map[getNormalMapIndex(
-                @intCast(source_x),
-                @intCast(source_y),
-                map_width_tiles,
-            )] = .{
+            map[
+                getNormalMapIndex(
+                    @intCast(source_x),
+                    @intCast(source_y),
+                    map_width_tiles,
+                )
+            ] = .{
                 .tile = match.index,
                 .flip_x = match.flip_x,
                 .flip_y = match.flip_y,
@@ -224,55 +226,4 @@ pub const ConvertImageTilemap4BppStep = struct {
         map_output_path: []const u8,
         options: ConvertImageTilemap4BppOptions,
     };
-
-    step: std.Build.Step,
-    image_path: []const u8,
-    tiles_output_path: []const u8,
-    map_output_path: []const u8,
-    options: ConvertImageTilemap4BppOptions,
-
-    pub fn create(b: *std.Build, options: Options) *ConvertImageTilemap4BppStep {
-        const step_name = options.name orelse b.fmt(
-            "ConvertImageTilemap4BppStep {s} -> {s}, {s}",
-            .{ options.image_path, options.tiles_output_path, options.map_output_path },
-        );
-        const convert_step = b.allocator.create(ConvertImageTilemap4BppStep) catch @panic("OOM");
-        convert_step.* = .{
-            .image_path = options.image_path,
-            .tiles_output_path = options.tiles_output_path,
-            .map_output_path = options.map_output_path,
-            .options = options.options,
-            .step = std.Build.Step.init(.{
-                .id = .custom,
-                .owner = b,
-                .makeFn = make,
-                .name = step_name,
-            }),
-        };
-        return convert_step;
-    }
-
-    fn make(
-        step: *std.Build.Step,
-        make_options: std.Build.Step.MakeOptions,
-    ) !void {
-        const self: *ConvertImageTilemap4BppStep = @fieldParentPtr("step", step);
-        const node_name = step.owner.fmt(
-            "Converting image tilemap: {s} -> {s}, {s}",
-            .{ self.image_path, self.tiles_output_path, self.map_output_path },
-        );
-        var node = make_options.progress_node.start(node_name, 1);
-        defer node.end();
-
-        var threaded: std.Io.Threaded = .init_single_threaded;
-        defer threaded.deinit();
-        try convertSaveImageTilemap4BppPath(
-            step.owner.allocator,
-            threaded.io(),
-            self.image_path,
-            self.tiles_output_path,
-            self.map_output_path,
-            self.options,
-        );
-    }
 };

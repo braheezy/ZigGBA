@@ -249,36 +249,20 @@ fn buildExamples(b: *GbaBuild) void {
     });
     mode4flip_assets.addImport("assets");
 
-    var mode4fliplz = addExample(b, .{
+    const mode4fliplz = addExample(b, .{
         .name = "mode4fliplz",
         .root_source_file = b.path("examples/mode4fliplz/mode4fliplz.zig"),
     });
-    const mode4fliplz_pal = color.PalettizerNaive.create(
-        b.allocator(),
-        256,
-    ) catch @panic("OOM");
-    var mode4fliplz_pal_step = mode4fliplz.addSaveQuantizedPalettizerPaletteStep(.{
-        .palettizer = mode4fliplz_pal.pal(),
-        .output_path = "examples/mode4fliplz/mode4fliplz.agp",
-    });
-    const mode4fliplz_front_step = mode4fliplz.addConvertImageBitmap8BppStep(.{
-        .image_path = "examples/mode4fliplz/front.bmp",
-        .output_path = "examples/mode4fliplz/front.lz",
-        .options = .{
-            .palettizer = mode4fliplz_pal.pal(),
+    const frames = b.addIndexedImages(.{});
+    const module = mode4fliplz.step.root_module;
+    inline for (.{ "front", "back" }) |name| {
+        const frame = frames.add(b.path("examples/mode4fliplz/" ++ name ++ ".bmp"), .{
+            .format = .bitmap8,
             .compress_lz77 = true,
-        },
-    });
-    const mode4fliplz_back_step = mode4fliplz.addConvertImageBitmap8BppStep(.{
-        .image_path = "examples/mode4fliplz/back.bmp",
-        .output_path = "examples/mode4fliplz/back.lz",
-        .options = .{
-            .palettizer = mode4fliplz_pal.pal(),
-            .compress_lz77 = true,
-        },
-    });
-    mode4fliplz_pal_step.step.dependOn(&mode4fliplz_back_step.step);
-    mode4fliplz_pal_step.step.dependOn(&mode4fliplz_front_step.step);
+        });
+        module.addAnonymousImport(name ++ ".lz", .{ .root_source_file = frame.data });
+    }
+    module.addAnonymousImport("mode4fliplz.agp", .{ .root_source_file = frames.palette });
 
     _ = addExample(b, .{
         .name = "stopWake",

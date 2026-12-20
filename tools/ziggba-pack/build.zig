@@ -2,9 +2,8 @@ const std = @import("std");
 
 pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
-    // TODO: zpix can just live in the tool eventually
-    const zpix = b.createModule(.{
-        .root_source_file = b.path("../../build/zpix/root.zig"),
+    const indexed = b.createModule(.{
+        .root_source_file = b.path("../../indexed.zig"),
         .target = b.graph.host,
         .optimize = optimize,
     });
@@ -12,7 +11,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("main.zig"),
         .target = b.graph.host,
         .optimize = optimize,
-        .imports = &.{.{ .name = "zpix", .module = zpix }},
+        .imports = &.{.{ .name = "indexed", .module = indexed }},
     });
     const exe = b.addExecutable(.{
         .name = "ziggba-pack",

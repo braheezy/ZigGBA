@@ -2,9 +2,6 @@ const std = @import("std");
 const assert = @import("std").debug.assert;
 const ColorRgba32 = @import("color.zig").ColorRgba32;
 const ColorQuantizer = @import("color.zig").ColorQuantizer;
-const ColorQuantizerLinear = @import("color.zig").ColorQuantizerLinear;
-const savePalette = @import("color.zig").savePalette;
-const ColorRgb555 = @import("../src/gba/graphics/color.zig").ColorRgb555;
 
 /// Result type returned by `colorRgbNearestLinear`.
 const NearestColorResult = struct {
@@ -68,6 +65,8 @@ pub const Palettizer = struct {
         getPalette: *const fn (*anyopaque) []const ColorRgba32,
     };
 
+    /// Only the built-in strategies can be reproduced in a host tool.
+    strategy: union(enum) { custom, nearest, naive: usize } = .custom,
     context: *anyopaque,
     vtable: VTable,
 
@@ -109,6 +108,7 @@ pub const PalettizerNearest = struct {
 
     pub fn pal(self: *PalettizerNearest) Palettizer {
         return .{
+            .strategy = .nearest,
             .context = self,
             .vtable = .{
                 .get = get,
@@ -171,6 +171,7 @@ pub const PalettizerNaive = struct {
 
     pub fn pal(self: *PalettizerNaive) Palettizer {
         return .{
+            .strategy = .{ .naive = self.colors.len },
             .context = self,
             .vtable = .{
                 .get = get,
@@ -223,52 +224,4 @@ pub const SaveQuantizedPalettizerPaletteStep = struct {
         /// File path to which the palette data should be written.
         output_path: []const u8,
     };
-
-    step: std.Build.Step,
-    palettizer: Palettizer,
-    quantizer: ?ColorQuantizer,
-    output_path: []const u8,
-
-    pub fn create(b: *std.Build, options: Options) *SaveQuantizedPalettizerPaletteStep {
-        const step_name = options.name orelse b.fmt(
-            "SaveQuantizedPalettizerPaletteStep {s}",
-            .{options.output_path},
-        );
-        const save_step = (b.allocator.create(SaveQuantizedPalettizerPaletteStep) catch @panic("OOM"));
-        save_step.* = .{
-            .palettizer = options.palettizer,
-            .quantizer = options.quantizer,
-            .output_path = options.output_path,
-            .step = std.Build.Step.init(.{
-                .id = .custom,
-                .owner = b,
-                .makeFn = make,
-                .name = step_name,
-            }),
-        };
-        return save_step;
-    }
-
-    fn make(
-        step: *std.Build.Step,
-        make_options: std.Build.Step.MakeOptions,
-    ) !void {
-        const self: *SaveQuantizedPalettizerPaletteStep = @fieldParentPtr("step", step);
-        const node_name = step.owner.fmt(
-            "Saving palettized palette: {s}",
-            .{self.output_path},
-        );
-        var node = make_options.progress_node.start(node_name, 1);
-        defer node.end();
-        const palette_colors = self.palettizer.getPalette();
-        const quantized_colors = try step.owner.allocator.alloc(
-            ColorRgb555,
-            palette_colors.len,
-        );
-        defer step.owner.allocator.free(quantized_colors);
-        const default_quantizer = ColorQuantizerLinear.init();
-        const quantizer = (self.quantizer orelse default_quantizer.quantizer());
-        quantizer.quantizeSlice(palette_colors, quantized_colors, .{});
-        try savePalette(step.owner.graph.io, quantized_colors, self.output_path);
-    }
 };

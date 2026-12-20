@@ -24,6 +24,7 @@
         "build",
         "tools",
         "gba_build.zig",
+        "indexed.zig",
         "LICENSE",
         "README.md",
     },

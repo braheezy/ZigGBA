@@ -3,6 +3,7 @@ const std = @import("std");
 const font = @import("build/font.zig");
 const image = @import("build/image.zig");
 const audio = @import("build/audio.zig");
+const indexed = @import("indexed.zig");
 const pack = @import("build/ziggba-pack.zig");
 pub const color = @import("build/color.zig");
 // Import types from GBA runtime
@@ -77,6 +78,7 @@ pub const GbaBuild = struct {
 
     const PackCache = struct {
         tool: ?*std.Build.Step.Compile = null,
+        palettes: std.AutoHashMapUnmanaged(*anyopaque, *pack.IndexedImages) = .empty,
         fonts: [font.charsets.len]?std.Build.LazyPath = @splat(null),
     };
 
@@ -407,32 +409,92 @@ pub const GbaBuild = struct {
         return image.Mode4Palette.create(self.b, options);
     }
 
+    /// Create a group of indexed images with one shared RGB555 palette.
+    /// Add images in the order in which colors should be discovered.
+    pub fn addIndexedImages(self: GbaBuild, config: indexed.Palette) *pack.IndexedImages {
+        return pack.IndexedImages.create(self.b, self.getPackTool(), config);
+    }
+
+    // Legacy exports identify a shared palette by the palettizer instance.
+    // Snapshot its initial colors only once, even if the palette export is added first.
+    fn indexedGroup(self: GbaBuild, pal: color.Palettizer, export_step: *std.Build.Step) ?*pack.IndexedImages {
+        if (pal.strategy == .custom) {
+            export_step.dependOn(&self.b.addFail("Indexed exports require PalettizerNaive or PalettizerNearest").step);
+            return null;
+        }
+        const entry = self.pack_cache.palettes.getOrPut(self.allocator(), pal.context) catch @panic("OOM");
+        if (entry.found_existing) return entry.value_ptr.*;
+        const initial = pal.getPalette();
+        const colors = self.allocator().alloc(u32, initial.len) catch @panic("OOM");
+        for (initial, colors) |src, *dest| dest.* = src.toIntArgb();
+        const limit = if (pal.strategy == .naive) pal.strategy.naive else initial.len;
+        const group = self.addIndexedImages(.{
+            .limit = std.math.cast(u16, limit) orelse 0,
+            .colors = colors,
+            .nearest = pal.strategy == .nearest,
+        });
+        entry.value_ptr.* = group;
+        return group;
+    }
+
+    fn exportIndexed(self: GbaBuild, options: anytype, comptime format: indexed.Options.Format) *std.Build.Step.UpdateSourceFiles {
+        const export_step = self.b.addUpdateSourceFiles();
+        if (options.name) |name| export_step.step.name = name;
+        const opts = options.options;
+        const group = self.indexedGroup(opts.palettizer, &export_step.step) orelse return export_step;
+        const source: std.Build.LazyPath = if (std.fs.path.isAbsolute(options.image_path))
+            .{ .cwd_relative = options.image_path }
+        else
+            self.b.path(options.image_path);
+        var request = indexed.Options{ .format = format, .allow_empty = opts.allow_empty };
+        switch (format) {
+            .bitmap8 => {
+                request.rect = opts.rect;
+                request.compress_lz77 = opts.compress_lz77;
+            },
+            .tilemap4 => {
+                request.palette = opts.palette;
+                request.dedupe = opts.dedupe;
+                request.dedupe_flips = opts.dedupe_flips;
+            },
+            .tiles4, .tiles8 => {},
+        }
+        const output = group.add(source, request);
+        if (format == .tilemap4) {
+            export_step.addCopyFileToSource(output.data, options.tiles_output_path);
+            export_step.addCopyFileToSource(output.map.?, options.map_output_path);
+        } else {
+            export_step.addCopyFileToSource(output.data, options.output_path);
+        }
+        return export_step;
+    }
+
     pub fn addConvertImageTiles4BppStep(
         self: GbaBuild,
         options: image.ConvertImageTiles4BppStep.Options,
-    ) *image.ConvertImageTiles4BppStep {
-        return image.ConvertImageTiles4BppStep.create(self.b, options);
+    ) *std.Build.Step.UpdateSourceFiles {
+        return self.exportIndexed(options, .tiles4);
     }
 
     pub fn addConvertImageTiles8BppStep(
         self: GbaBuild,
         options: image.ConvertImageTiles8BppStep.Options,
-    ) *image.ConvertImageTiles8BppStep {
-        return image.ConvertImageTiles8BppStep.create(self.b, options);
+    ) *std.Build.Step.UpdateSourceFiles {
+        return self.exportIndexed(options, .tiles8);
     }
 
     pub fn addConvertImageTilemap4BppStep(
         self: GbaBuild,
         options: image.ConvertImageTilemap4BppStep.Options,
-    ) *image.ConvertImageTilemap4BppStep {
-        return image.ConvertImageTilemap4BppStep.create(self.b, options);
+    ) *std.Build.Step.UpdateSourceFiles {
+        return self.exportIndexed(options, .tilemap4);
     }
 
     pub fn addConvertImageBitmap8BppStep(
         self: GbaBuild,
         options: image.ConvertImageBitmap8BppStep.Options,
-    ) *image.ConvertImageBitmap8BppStep {
-        return image.ConvertImageBitmap8BppStep.create(self.b, options);
+    ) *std.Build.Step.UpdateSourceFiles {
+        return self.exportIndexed(options, .bitmap8);
     }
 
     /// Generate a direct-color bitmap for modes 3 and 5 using linear RGB555 conversion.
@@ -463,8 +525,18 @@ pub const GbaBuild = struct {
     pub fn addSaveQuantizedPalettizerPaletteStep(
         self: GbaBuild,
         options: color.SaveQuantizedPalettizerPaletteStep.Options,
-    ) *color.SaveQuantizedPalettizerPaletteStep {
-        return color.SaveQuantizedPalettizerPaletteStep.create(self.b, options);
+    ) *std.Build.Step.UpdateSourceFiles {
+        const export_step = self.b.addUpdateSourceFiles();
+        if (options.name) |name| export_step.step.name = name;
+        if (options.quantizer) |q| {
+            if (q.vtable.get != color.ColorQuantizerLinear.get) {
+                export_step.step.dependOn(&self.b.addFail("Indexed exports require ColorQuantizerLinear").step);
+                return export_step;
+            }
+        }
+        const group = self.indexedGroup(options.palettizer, &export_step.step) orelse return export_step;
+        export_step.addCopyFileToSource(group.palette, options.output_path);
+        return export_step;
     }
 };
 
@@ -542,11 +614,8 @@ pub const GbaExecutable = struct {
     pub fn addConvertImageTiles4BppStep(
         self: *GbaExecutable,
         options: image.ConvertImageTiles4BppStep.Options,
-    ) *image.ConvertImageTiles4BppStep {
-        const step = image.ConvertImageTiles4BppStep.create(
-            self.getOwner(),
-            options,
-        );
+    ) *std.Build.Step.UpdateSourceFiles {
+        const step = self.b.addConvertImageTiles4BppStep(options);
         self.dependOn(&step.step);
         return step;
     }
@@ -555,11 +624,8 @@ pub const GbaExecutable = struct {
     pub fn addConvertImageTiles8BppStep(
         self: *GbaExecutable,
         options: image.ConvertImageTiles8BppStep.Options,
-    ) *image.ConvertImageTiles8BppStep {
-        const step = image.ConvertImageTiles8BppStep.create(
-            self.getOwner(),
-            options,
-        );
+    ) *std.Build.Step.UpdateSourceFiles {
+        const step = self.b.addConvertImageTiles8BppStep(options);
         self.dependOn(&step.step);
         return step;
     }
@@ -568,11 +634,8 @@ pub const GbaExecutable = struct {
     pub fn addConvertImageTilemap4BppStep(
         self: *GbaExecutable,
         options: image.ConvertImageTilemap4BppStep.Options,
-    ) *image.ConvertImageTilemap4BppStep {
-        const step = image.ConvertImageTilemap4BppStep.create(
-            self.getOwner(),
-            options,
-        );
+    ) *std.Build.Step.UpdateSourceFiles {
+        const step = self.b.addConvertImageTilemap4BppStep(options);
         self.dependOn(&step.step);
         return step;
     }
@@ -581,11 +644,8 @@ pub const GbaExecutable = struct {
     pub fn addConvertImageBitmap8BppStep(
         self: *GbaExecutable,
         options: image.ConvertImageBitmap8BppStep.Options,
-    ) *image.ConvertImageBitmap8BppStep {
-        const step = image.ConvertImageBitmap8BppStep.create(
-            self.getOwner(),
-            options,
-        );
+    ) *std.Build.Step.UpdateSourceFiles {
+        const step = self.b.addConvertImageBitmap8BppStep(options);
         self.dependOn(&step.step);
         return step;
     }
@@ -614,11 +674,8 @@ pub const GbaExecutable = struct {
     pub fn addSaveQuantizedPalettizerPaletteStep(
         self: *GbaExecutable,
         options: color.SaveQuantizedPalettizerPaletteStep.Options,
-    ) *color.SaveQuantizedPalettizerPaletteStep {
-        const step = color.SaveQuantizedPalettizerPaletteStep.create(
-            self.getOwner(),
-            options,
-        );
+    ) *std.Build.Step.UpdateSourceFiles {
+        const step = self.b.addSaveQuantizedPalettizerPaletteStep(options);
         self.dependOn(&step.step);
         return step;
     }
