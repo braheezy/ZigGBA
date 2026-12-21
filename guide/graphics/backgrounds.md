@@ -2,7 +2,7 @@
 
 A normal background draws a tile map. Tile pixels live in a character block; map entries live in a screen block; each entry chooses a tile and, for 4bpp graphics, a palette bank. Treat those as separate resources even when an image conversion tool generated all of them together.
 
-The common setup sequence is: copy palette data, copy tiles, write or copy the map, configure `bg_ctrl`, enable the background in `display.ctrl`, then update `bg_scroll` in the frame loop. Here is the essential setup from the [tile demo](https://github.com/braheezy/ziggba/blob/master/examples/tileDemo/tileDemo.zig):
+The common setup sequence is: copy palette data, copy tiles, write or copy the map, configure `bg_ctrl`, enable the background in `display.ctrl`, then update `bg_scroll` in the frame loop. Here is the essential setup from the [tile demo](https://github.com/braheezy/ziggba/blob/main/examples/tileDemo/tileDemo.zig):
 
 ```zig
 const gba = @import("gba");

@@ -15,4 +15,4 @@ gba.mem.memcpyDma32(3, &destination, &source, source.len);
 
 The copy is synchronous: the CPU and interrupts are paused until it finishes. Keep that cost inside the frame budget; for display data, VBlank is usually the appropriate time to make the copy.
 
-The [memory example](https://github.com/braheezy/ziggba/blob/master/examples/memory/memory.zig) compares CPU, BIOS, and DMA copy paths. Treat its measurements as a starting point, not a universal ranking: source region, destination region, transfer size, and timing change the result. The [memory reference](/reference/gba/) documents the memory regions, copy helpers, DMA channels, and wait-state control.
+The [memory example](https://github.com/braheezy/ziggba/blob/main/examples/memory/memory.zig) compares CPU, BIOS, and DMA copy paths. Treat its measurements as a starting point, not a universal ranking: source region, destination region, transfer size, and timing change the result. The [memory reference](/reference/gba/) documents the memory regions, copy helpers, DMA channels, and wait-state control.

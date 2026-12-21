@@ -20,4 +20,4 @@ while (true) {
 }
 ```
 
-`getAxisHorizontal` and `getAxisVertical` are convenient for menu cursors and simple movement. The [key demo](https://github.com/braheezy/ziggba/blob/master/examples/keydemo/keydemo.zig) uses `isJustPressed` and `isJustReleased` to color each button according to its state. See the [input reference](/reference/gba/) for all keys and interrupt-related input support.
+`getAxisHorizontal` and `getAxisVertical` are convenient for menu cursors and simple movement. The [key demo](https://github.com/braheezy/ziggba/blob/main/examples/keydemo/keydemo.zig) uses `isJustPressed` and `isJustReleased` to color each button according to its state. See the [input reference](/reference/gba/) for all keys and interrupt-related input support.
