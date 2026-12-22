@@ -64,14 +64,14 @@ pub const GbaBuild = struct {
             .cpu_model = .{ .explicit = &std.Target.arm.cpu.arm7tdmi },
             .os_tag = .freestanding,
         };
-        target.cpu_features_add.addFeature(@intFromEnum(std.Target.arm.Feature.thumb_mode));
+        target.cpu_features_add.addFeature(@backingInt(std.Target.arm.Feature.thumb_mode));
         break :blk target;
     };
 
     b: *std.Build,
     ziggba_dep: ?*std.Build.Dependency,
     thumb_target: std.Build.ResolvedTarget,
-    optimize_mode: std.builtin.OptimizeMode,
+    optimize_mode: std.lang.Optimize,
     gdb: bool,
     // Helpers take GbaBuild by value, so all copies share the same runs.
     pack_cache: *PackCache,
@@ -99,11 +99,11 @@ pub const GbaBuild = struct {
                 break;
             }
         }
-        var optimize_mode: std.builtin.OptimizeMode = .ReleaseFast;
+        var optimize_mode: std.lang.Optimize = .fast;
         if (cli_options.debug) {
-            optimize_mode = .Debug;
+            optimize_mode = .debug;
         } else if (cli_options.safe) {
-            optimize_mode = .ReleaseSafe;
+            optimize_mode = .safe;
         }
         return .{
             .b = b,
@@ -123,6 +123,10 @@ pub const GbaBuild = struct {
     /// Get a path relative to the build directory.
     pub fn path(self: GbaBuild, sub_path: []const u8) std.Build.LazyPath {
         return self.b.path(sub_path);
+    }
+
+    fn sdkBuilder(self: GbaBuild) *std.Build {
+        return if (self.ziggba_dep) |dep| dep.builder else self.b;
     }
 
     /// Get a path relative to the ZigGBA build directory.
@@ -320,13 +324,13 @@ pub const GbaBuild = struct {
             options.build_options,
         ));
         // ZigGBA as a static library
-        const gba_module = self.addModule(
-            "gba",
-            self.ziggbaPath(gba_lib_file_path),
-            options.build_options,
-        );
+        const gba_module = self.b.createModule(.{
+            .target = self.thumb_target,
+            .optimize = self.optimize_mode,
+            .root_source_file = self.ziggbaPath(gba_lib_file_path),
+        });
         if (options.build_options.audio) |audio_options| {
-            if (audio.addMaxmodRuntime(self.b, gba_module, audio_options.channels)) |maxmod_module| {
+            if (audio.addMaxmodRuntime(self.sdkBuilder(), gba_module, audio_options.channels)) |maxmod_module| {
                 // Advanced games may still use Maxmod's lower-level controls.
                 exe_module.addImport("maxmod", maxmod_module);
             }
@@ -347,7 +351,7 @@ pub const GbaBuild = struct {
         const gba_file = self.b.fmt("{s}.gba", .{options.name});
         const raw_objcopy = exe.addObjCopy(.{
             .basename = self.b.fmt("{s}.bin", .{options.name}),
-            .format = .bin,
+            .format = .binary,
         });
         const raw_gba = raw_objcopy.getOutput();
 
@@ -443,7 +447,7 @@ pub const GbaBuild = struct {
         const opts = options.options;
         const group = self.indexedGroup(opts.palettizer, &export_step.step) orelse return export_step;
         const source: std.Build.LazyPath = if (std.fs.path.isAbsolute(options.image_path))
-            .{ .cwd_relative = options.image_path }
+            self.b.graph.cwdRelativePath(options.image_path)
         else
             self.b.path(options.image_path);
         var request = indexed.Options{ .format = format, .allow_empty = opts.allow_empty };
@@ -594,7 +598,7 @@ pub const GbaExecutable = struct {
     /// Creates an aggregate Maxmod soundbank. Audio must be enabled with
     /// `.build_options = .{ .audio = .{} }` when this executable is added.
     pub fn createAudioAssetModule(self: *GbaExecutable) *audio.AssetModule {
-        return audio.AssetModule.create(self.getOwner(), self.step.root_module, self.gba_module);
+        return audio.AssetModule.create(self.b.sdkBuilder(), self.step.root_module, self.gba_module);
     }
 
     pub fn dependOn(self: *GbaExecutable, step: *std.Build.Step) void {

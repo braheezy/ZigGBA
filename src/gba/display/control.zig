@@ -71,7 +71,7 @@ pub const Mode = enum(u3) {
 
     /// Get the types of all four backgrounds in a certain display mode.
     pub fn getBackgroundTypeArray(self: Mode) [4]BackgroundType {
-        return BackgroundTypes[@intFromEnum(self)];
+        return BackgroundTypes[@backingInt(self)];
     }
 };
 

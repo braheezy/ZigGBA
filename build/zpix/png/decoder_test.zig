@@ -47,7 +47,7 @@ test "decode" {
     const allocator = std.testing.allocator;
     for (filenames) |filename| {
         // Load the PNG file
-        const png_path = std.fmt.allocPrint(allocator, "src/testdata/png/{s}.png", .{filename}) catch unreachable;
+        const png_path = allocator.print("src/testdata/png/{s}.png", .{filename}) catch unreachable;
         defer allocator.free(png_path);
         const img = load(allocator, png_path) catch |err| {
             std.log.err("Failed to load {s}: {t}", .{ png_path, err });
@@ -75,7 +75,7 @@ test "decode" {
         const output_slice = output_buf[0..written];
 
         // Read the expected SNG file
-        const sng_path = std.fmt.allocPrint(allocator, "src/testdata/png/{s}.sng", .{filename}) catch unreachable;
+        const sng_path = allocator.print("src/testdata/png/{s}.sng", .{filename}) catch unreachable;
         defer allocator.free(sng_path);
 
         const expected_file = try std.fs.cwd().openFile(sng_path, .{});
@@ -86,7 +86,7 @@ test "decode" {
         var io_buf: [1024]u8 = undefined;
         var file_reader = expected_file.reader(&io_buf);
         const reader: *std.Io.Reader = &file_reader.interface;
-        try reader.appendRemaining(allocator, &expected_buf, @enumFromInt(0x10000));
+        try reader.appendRemaining(allocator, &expected_buf, @fromBackingInt(0x10000));
 
         // Compare line by line
         var output_lines = std.mem.splitSequence(u8, output_slice, "\n");

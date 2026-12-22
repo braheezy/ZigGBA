@@ -27,7 +27,7 @@ pub export fn main() void {
         }
 
         for (0..10) |i| {
-            const key: gba.input.Key = @enumFromInt(i);
+            const key: gba.input.Key = @fromBackingInt(@intCast(i));
             bank0[button_palette_id + i] = if (input.isJustPressed(key))
                 gba.ColorRgb555.red
             else if (input.isJustReleased(key))

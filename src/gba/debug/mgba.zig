@@ -50,7 +50,7 @@ const MgbaLogStream = struct {
         var bytes_i: usize = 0;
         while (bytes_i < bytes.len) {
             if (self.buffer_pos >= reg_mgba_log_str_size) {
-                reg_mgba_log_level.* = @intFromEnum(self.log_level);
+                reg_mgba_log_level.* = @backingInt(self.log_level);
                 self.buffer_pos = 0;
             }
             const count = @min(
@@ -85,7 +85,7 @@ const MgbaLogStream = struct {
 
     pub fn flush(self: *MgbaLogStream) void {
         if (self.buffer_pos != 0) {
-            reg_mgba_log_level.* = @intFromEnum(self.log_level);
+            reg_mgba_log_level.* = @backingInt(self.log_level);
         }
     }
 

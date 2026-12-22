@@ -8,7 +8,7 @@ Many thanks to [TONC](https://gbadev.net/tonc/) and [GBATEK](https://problemkapu
 
 ## Usage
 
-The current support Zig version is `0.16.0-dev.1262+be4eaed7c`. Get it with `zigup 0.16.0-dev.1262+be4eaed7c`.
+ZigGBA requires Zig `0.17.0`.
 
 Add to your `build.zig.zon`:
 

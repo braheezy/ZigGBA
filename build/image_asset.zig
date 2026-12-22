@@ -161,8 +161,15 @@ pub const Mode4Palette = struct {
                     "generated image inputs are not supported by Mode4Palette yet",
                     .{},
                 ),
-                else => source_file.getPath(b),
+                .src_path => |src| src.owner.root.joinString(b.allocator, src.sub_path) catch @panic("OOM"),
+                .dependency => |dep| dep.dependency.builder.root.joinString(b.allocator, dep.sub_path) catch @panic("OOM"),
+                .cwd_relative => |path| path,
+                .relative => |rel| switch (rel.base) {
+                    .cwd => rel.sub_path,
+                    else => @panic("Mode4Palette requires a source image"),
+                },
             };
+            b.dependOnFileContents(source_file);
             var source = Image.fromFilePath(b.allocator, threaded.io(), source_path) catch |err| {
                 std.debug.panic("unable to load Mode 4 palette source '{s}': {s}", .{ source_path, @errorName(err) });
             };

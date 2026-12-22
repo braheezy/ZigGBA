@@ -251,9 +251,9 @@ fn parseChunk(self: *Decoder) !void {
             return try self.parsePlte(chunk_header.length);
         },
         .idat => {
-            const stage_int = @intFromEnum(self.stage);
-            const seen_ihdr = @intFromEnum(Stage.seen_ihdr);
-            const seen_idat = @intFromEnum(Stage.seen_idat);
+            const stage_int = @backingInt(self.stage);
+            const seen_ihdr = @backingInt(Stage.seen_ihdr);
+            const seen_idat = @backingInt(Stage.seen_idat);
 
             const stage_1 = stage_int < seen_ihdr;
             const stage_2 = stage_int > seen_idat;
@@ -324,10 +324,11 @@ fn parseIhdr(self: *Decoder, length: u32) !void {
     if (bytes[11] != 0) {
         return error.UnsupportedFilterMethod;
     }
-    self.interlace = @enumFromInt(bytes[12]);
-    if (self.interlace != .none and self.interlace != .adam7) {
-        return error.UnsupportedInterlaceMethod;
-    }
+    self.interlace = switch (bytes[12]) {
+        0 => .none,
+        1 => .adam7,
+        else => return error.UnsupportedInterlaceMethod,
+    };
 
     const width = std.mem.readInt(u32, bytes[0..4], .big);
     const height = std.mem.readInt(u32, bytes[4..8], .big);
@@ -1238,7 +1239,7 @@ const ChunkType = enum(u32) {
 
     fn bytes(self: ChunkType) [4]u8 {
         var b: [4]u8 = undefined;
-        std.mem.writeInt(u32, &b, @intFromEnum(self), .big);
+        std.mem.writeInt(u32, &b, @backingInt(self), .big);
         return b;
     }
 };
@@ -1258,7 +1259,7 @@ pub fn verifyChecksum(self: *Decoder) !void {
 }
 
 fn colorDepthPaletted(color_depth: ColorBitDepth) bool {
-    return @intFromEnum(ColorBitDepth.p1) <= @intFromEnum(color_depth) and @intFromEnum(color_depth) <= @intFromEnum(ColorBitDepth.p8);
+    return @backingInt(ColorBitDepth.p1) <= @backingInt(color_depth) and @backingInt(color_depth) <= @backingInt(ColorBitDepth.p8);
 }
 
 // Implementation of mergePassInto to combine interlaced passes

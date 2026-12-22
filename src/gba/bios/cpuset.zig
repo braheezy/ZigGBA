@@ -60,7 +60,7 @@ pub fn cpuSet(
     assert(options.size == .bits_16 or (@intFromPtr(source) & 0x3 == 0));
     assert(options.size == .bits_16 or (@intFromPtr(destination) & 0x3 == 0));
     if (@inComptime() or comptime (builtin.cpu.model != &std.Target.arm.cpu.arm7tdmi)) {
-        const count = options.count << @intFromEnum(options.size);
+        const count = options.count << @backingInt(options.size);
         if (options.fixed) {
             @memset(destination[0..count], source[0]);
         } else {

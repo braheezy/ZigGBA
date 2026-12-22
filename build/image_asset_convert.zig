@@ -185,7 +185,7 @@ const AssetWriter = struct {
     dir: std.Io.Dir,
 
     fn fmt(self: AssetWriter, comptime format: []const u8, args: anytype) ![]const u8 {
-        return std.fmt.allocPrint(self.allocator, format, args);
+        return self.allocator.print(format, args);
     }
 
     fn add(self: AssetWriter, name: []const u8, data: []const u8) !void {
@@ -1052,7 +1052,7 @@ fn affineSizeForSource(source_path: []const u8, source: Image) !BackgroundSize.A
 }
 
 fn affineDimension(size: BackgroundSize.Affine) u16 {
-    return @as(u16, 16) << @intFromEnum(size);
+    return @as(u16, 16) << @backingInt(size);
 }
 
 fn affineBackgroundSizeName(size: BackgroundSize.Affine) []const u8 {

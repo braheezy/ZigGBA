@@ -39,9 +39,9 @@ test "bmp: decode parity with png" {
     while (i < cases.len) : (i += 1) {
         const name = cases[i];
 
-        const png_path = try std.fmt.allocPrint(al, "src/testdata/{s}.png", .{name});
+        const png_path = try al.print("src/testdata/{s}.png", .{name});
         defer al.free(png_path);
-        const bmp_path = try std.fmt.allocPrint(al, "src/testdata/{s}.bmp", .{name});
+        const bmp_path = try al.print("src/testdata/{s}.bmp", .{name});
         defer al.free(bmp_path);
 
         const img_png = png.load(al, png_path) catch |err| {

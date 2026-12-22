@@ -70,7 +70,7 @@ SECTIONS
     } >ewram = 0xff
 
     __bss_lma = .;
-    .bss ALIGN(8) (NOLOAD): AT(__bss_lma) {
+    .bss (NOLOAD): AT(__bss_lma) ALIGN(8) {
         __bss_start__ = ABSOLUTE(.);
         KEEP(*(.gba_isr_data))
         *(.dynbss)
