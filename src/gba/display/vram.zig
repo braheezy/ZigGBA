@@ -222,12 +222,12 @@ pub const BackgroundMap = struct {
 
     /// Return the width of the map, in tiles. Returns either 32 or 64.
     pub fn width(self: BackgroundMap) u7 {
-        return @as(u7, 0x20) << @intFromEnum(self.size.x);
+        return @as(u7, 0x20) << @backingInt(self.size.x);
     }
 
     /// Return the height of the map, in tiles. Returns either 32 or 64.
     pub fn height(self: BackgroundMap) u7 {
-        return @as(u7, 0x20) << @intFromEnum(self.size.y);
+        return @as(u7, 0x20) << @backingInt(self.size.y);
     }
 
     /// Get tile data at a given coordinate.
@@ -285,14 +285,14 @@ pub const BackgroundMap = struct {
     /// belongs to, relative to `base_screenblock`.
     pub fn getScreenblockOffset(self: BackgroundMap, x: u6, y: u6) u2 {
         return @intCast((x >> 5) +
-            ((y >> 5) << @intFromEnum(self.size.x)));
+            ((y >> 5) << @backingInt(self.size.x)));
     }
 
     /// Get the number of screenblocks used by this background map,
     /// as an integer.
     /// Returns 1 for 32x32, 2 for 64x32 or 32x64, or 4 for 64x64.
     pub fn getScreenblockCount(self: BackgroundMap) u3 {
-        return @as(u3, 1) << @intFromEnum(self.size.x) << @intFromEnum(self.size.y);
+        return @as(u3, 1) << @backingInt(self.size.x) << @backingInt(self.size.y);
     }
 
     /// Fill every tile in this map with a given entry.
@@ -527,7 +527,7 @@ pub const AffineBackgroundMap = struct {
     ///
     /// Returns 16, 32, 64, or 128.
     pub fn dimension(self: AffineBackgroundMap) u8 {
-        return @as(u7, 0x10) << @intFromEnum(self.size);
+        return @as(u7, 0x10) << @backingInt(self.size);
     }
 
     /// Returns the same thing as `AffineBackgroundMap.dimension`.
@@ -578,7 +578,7 @@ pub const AffineBackgroundMap = struct {
     /// Given a tile coordinate, get the index of the corresponding entry
     /// within the affine tile data.
     pub fn getTileIndex(self: AffineBackgroundMap, x: u7, y: u7) u14 {
-        const pitch: u4 = @as(u4, 4) + @intFromEnum(self.size);
+        const pitch: u4 = @as(u4, 4) + @backingInt(self.size);
         return x + (@as(u14, y) << pitch);
     }
 

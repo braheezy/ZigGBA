@@ -33,11 +33,22 @@ pub const Options = struct {
     dedupe_flips: bool = true,
 };
 
+pub fn parseOptions(T: type, arena: std.mem.Allocator, source: [:0]const u8) !T {
+    var diagnostics: std.zon.parse.Diagnostics = undefined;
+    return std.zon.parse.fromSlice(T, .{
+        .gpa = arena,
+        .arena = arena,
+        .source = source,
+        .diagnostics = &diagnostics,
+    });
+}
+
 pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const [:0]const u8) !void {
     if (args.len < 3 or !std.mem.eql(u8, args[0], "--output-dir") or args[1].len == 0 or (args.len - 3) % 2 != 0)
         return error.InvalidArguments;
-    const config = try std.zon.parse.fromSliceAlloc(Palette, allocator, args[2], null, .{});
-    defer std.zon.parse.free(allocator, config);
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const config = try parseOptions(Palette, arena.allocator(), args[2]);
     if (config.limit < 2 or config.limit > 256 or config.colors.len > config.limit or
         (config.nearest and config.colors.len < 2)) return error.InvalidPalette;
 
@@ -51,7 +62,7 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const [:0]const u8)
     var dir = try std.Io.Dir.cwd().createDirPathOpen(io, args[1], .{});
     defer dir.close(io);
     for (0..(args.len - 3) / 2) |i| {
-        const options = try std.zon.parse.fromSlice(Options, allocator, args[3 + i * 2], null, .{});
+        const options = try parseOptions(Options, arena.allocator(), args[3 + i * 2]);
         const path = args[4 + i * 2];
         convert(allocator, io, dir, i, path, options, pal) catch |err| {
             std.debug.print("ziggba-pack indexed: input '{s}': {s}\n", .{ path, @errorName(err) });

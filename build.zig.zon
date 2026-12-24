@@ -1,18 +1,17 @@
 .{
     .name = .ziggba,
-    .version = "0.0.0",
+    .version = "0.1.0",
     .fingerprint = 0x94ed0cc5e826ab7, // Changing this has security and trust implications.
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.0",
     .dependencies = .{
         .maxmod_zig = .{
-            // .path = "../maxmod-zig",
-            .url = "git+https://github.com/braheezy/maxmod-zig#22adbfba4f1438ad397903f4dc49316dbfaa4e4c",
-            .hash = "maxmod_zig-0.0.0-QJRpsRFYAwD_76sqv1fPccdajWzPu-LnhUaenf9buVVF",
+            .url = "git+https://github.com/braheezy/maxmod-zig.git#7c9249af655118eb6a66355b2ff7d76dc7bfae19",
+            .hash = "maxmod_zig-0.0.0-QJRpsc1FAwDnwPozIaWWIMuUD7w74VwwSRmP--mZg6b6",
             .lazy = true,
         },
         .mmutil_zig = .{
-            .url = "git+https://github.com/braheezy/mmutil-zig.git#bab7999a3815e5578a09ebc14f5da019c9475755",
-            .hash = "mmutil_zig-0.0.0-y590hYcKAABuK7ogpAXrBgejL39om6P1bf1HJRjMCJ_G",
+            .url = "git+https://github.com/braheezy/mmutil-zig.git#e318efe1902fe72a2cdda724aaecab95314ab9c0",
+            .hash = "mmutil_zig-0.0.0-y590hU8KAACgKPjPzzvQrHdYfKc_s2YfUW9LRsNZzF1h",
             .lazy = true,
         },
     },

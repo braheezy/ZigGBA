@@ -557,7 +557,7 @@ const Track = struct {
                     self.tempo = operand;
                 },
                 op_duty => {
-                    self.duty = @enumFromInt(operand);
+                    self.duty = @fromBackingInt(@intCast(operand));
                 },
                 op_goto => {
                     self.position = operand;

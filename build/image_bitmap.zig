@@ -140,7 +140,7 @@ pub const ConvertImageBitmap16BppStep = struct {
             return export_step;
         }
         const source: std.Build.LazyPath = if (std.fs.path.isAbsolute(options.image_path))
-            .{ .cwd_relative = options.image_path }
+            b.graph.cwdRelativePath(options.image_path)
         else
             b.path(options.image_path);
         const output = pack.addBitmap16Bpp(b, tool, source, bitmapOptions(options.options));

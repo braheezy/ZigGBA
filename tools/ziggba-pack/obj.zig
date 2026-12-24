@@ -85,11 +85,11 @@ pub fn convert(allocator: std.mem.Allocator, source: anytype) !Asset {
     const w: usize = @intCast(source.width());
     const h: usize = @intCast(source.height());
     const n = data.tiles.len / 32;
-    const tiles = try std.fmt.allocPrint(allocator, declaration, .{ "tiles", 4, "tiles.bin", "tiles", 4, n, "gba.display.Tile4Bpp", "tiles" });
+    const tiles = try allocator.print(declaration, .{ "tiles", 4, "tiles.bin", "tiles", 4, n, "gba.display.Tile4Bpp", "tiles" });
     defer allocator.free(tiles);
-    const palette = try std.fmt.allocPrint(allocator, declaration, .{ "palette", 2, "palette.bin", "palette", 2, 16, "gba.ColorRgb555", "palette" });
+    const palette = try allocator.print(declaration, .{ "palette", 2, "palette.bin", "palette", 2, 16, "gba.ColorRgb555", "palette" });
     defer allocator.free(palette);
-    const text = try std.fmt.allocPrint(allocator, module ++ "\n", .{
+    const text = try allocator.print(module ++ "\n", .{
         n, data.count, w / 8, h / 8, w, h, w / 8, h / 8, 1, 1, 1, n, tiles, palette,
     });
 

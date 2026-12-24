@@ -29,10 +29,10 @@ fn addDocs(
         "build-lib",
         "-fno-emit-bin",
         "--cache-dir",
-        b.cache_root.path orelse ".zig-cache",
-        "--global-cache-dir",
-        b.graph.global_cache_root.path orelse ".zig-global-cache",
     });
+    generate.addDirectoryArg(.cache_root);
+    generate.addArg("--global-cache-dir");
+    generate.addDirectoryArg(.{ .relative = .{ .base = .global_cache } });
     const generated_output_dir = generate.addPrefixedOutputDirectoryArg("-femit-docs=", name);
     for (imports) |import| {
         generate.addArg("--dep");
@@ -290,7 +290,7 @@ pub fn build(std_b: *std.Build) void {
     font_step.dependOn(&install_fonts.step);
 
     // Published packages omit examples, including images read during configuration.
-    if (std_b.dep_prefix.len == 0) buildExamples(b);
+    if (std_b.isRoot()) buildExamples(b);
 
     const host_target = std_b.standardTargetOptions(.{});
     const optimize = std_b.standardOptimizeOption(.{});
@@ -329,9 +329,9 @@ pub fn build(std_b: *std.Build) void {
         "-m",
         "http.server",
         "--directory",
-        std_b.getInstallPath(.prefix, "docs"),
-        std_b.fmt("{d}", .{docs_port}),
     });
+    serve_docs.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = "docs" } });
+    serve_docs.addArg(std_b.fmt("{d}", .{docs_port}));
     serve_docs.step.dependOn(docs_step);
 
     const serve_docs_step = std_b.step("docs-serve", "Generate and serve API documentation");

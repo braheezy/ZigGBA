@@ -25,7 +25,7 @@ pub const BackgroundSize = packed union {
 
         /// Get the number of screenblocks used by a background of this size.
         pub fn getScreenblockCount(self: Normal) u3 {
-            return (@as(u3, @intFromEnum(self.x)) + 1) << @intFromEnum(self.y);
+            return (@as(u3, @backingInt(self.x)) + 1) << @backingInt(self.y);
         }
     };
 

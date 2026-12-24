@@ -117,19 +117,19 @@ pub const InterruptFlags = packed struct(u16) {
     /// Get the bit associated with a given interrupt.
     pub fn get(self: InterruptFlags, interrupt: Interrupt) bool {
         const bits: u16 = @bitCast(self);
-        return ((bits >> @intFromEnum(interrupt)) & 1) != 0;
+        return ((bits >> @backingInt(interrupt)) & 1) != 0;
     }
 
     /// Assign the bit associated with a given interrupt to 1.
     pub fn set(self: *InterruptFlags, interrupt: Interrupt) void {
         const bits: u16 = @bitCast(self);
-        self.* = @bitCast(bits | (1 << @intFromEnum(interrupt)));
+        self.* = @bitCast(bits | (1 << @backingInt(interrupt)));
     }
 
     /// Assign the bit associated with a given interrupt to 0.
     pub fn unset(self: *InterruptFlags, interrupt: Interrupt) void {
         const bits: u16 = @bitCast(self);
-        self.* = @bitCast(bits & ~(1 << @intFromEnum(interrupt)));
+        self.* = @bitCast(bits & ~(1 << @backingInt(interrupt)));
     }
 
     /// Assign the bit associated with a given interrupt to a given value.

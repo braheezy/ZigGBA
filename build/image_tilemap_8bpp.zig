@@ -234,7 +234,7 @@ fn normalMapIndex(x: u16, y: u16, map_width_tiles: u16) usize {
 }
 
 fn affineDimension(size: BackgroundSize.Affine) u16 {
-    return @as(u16, 16) << @intFromEnum(size);
+    return @as(u16, 16) << @backingInt(size);
 }
 
 fn affineSourceIndex(

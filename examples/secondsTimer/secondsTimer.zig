@@ -10,50 +10,50 @@ pub export fn main() void {
     });
 
     // Create tiles for numeric digits.
-    gba.display.bg_blocks.tiles_4bpp[0] = @bitCast([_]u32{
+    gba.display.bg_blocks.tiles_4bpp[0].data_32 = .{
         0x11111110, 0x11000110, 0x11000110, 0x11000110,
         0x11000110, 0x11000110, 0x11111110, 0x00000000,
-    });
-    gba.display.bg_blocks.tiles_4bpp[1] = @bitCast([_]u32{
+    };
+    gba.display.bg_blocks.tiles_4bpp[1].data_32 = .{
         0x11000000, 0x11000000, 0x11000000, 0x11000000,
         0x11000000, 0x11000000, 0x11000000, 0x00000000,
-    });
-    gba.display.bg_blocks.tiles_4bpp[2] = @bitCast([_]u32{
+    };
+    gba.display.bg_blocks.tiles_4bpp[2].data_32 = .{
         0x11111110, 0x11000000, 0x11000000, 0x11111110,
         0x00000110, 0x00000110, 0x11111110, 0x00000000,
-    });
-    gba.display.bg_blocks.tiles_4bpp[3] = @bitCast([_]u32{
+    };
+    gba.display.bg_blocks.tiles_4bpp[3].data_32 = .{
         0x11111110, 0x11000000, 0x11000000, 0x11111110,
         0x11000000, 0x11000000, 0x11111110, 0x00000000,
-    });
-    gba.display.bg_blocks.tiles_4bpp[4] = @bitCast([_]u32{
+    };
+    gba.display.bg_blocks.tiles_4bpp[4].data_32 = .{
         0x11000110, 0x11000110, 0x11000110, 0x11111110,
         0x11000000, 0x11000000, 0x11000000, 0x00000000,
-    });
-    gba.display.bg_blocks.tiles_4bpp[5] = @bitCast([_]u32{
+    };
+    gba.display.bg_blocks.tiles_4bpp[5].data_32 = .{
         0x11111110, 0x00000110, 0x00000110, 0x11111110,
         0x11000000, 0x11000000, 0x11111110, 0x00000000,
-    });
-    gba.display.bg_blocks.tiles_4bpp[6] = @bitCast([_]u32{
+    };
+    gba.display.bg_blocks.tiles_4bpp[6].data_32 = .{
         0x11111110, 0x00000110, 0x00000110, 0x11111110,
         0x11000110, 0x11000110, 0x11111110, 0x00000000,
-    });
-    gba.display.bg_blocks.tiles_4bpp[7] = @bitCast([_]u32{
+    };
+    gba.display.bg_blocks.tiles_4bpp[7].data_32 = .{
         0x11111110, 0x11000000, 0x11000000, 0x11000000,
         0x11000000, 0x11000000, 0x11000000, 0x00000000,
-    });
-    gba.display.bg_blocks.tiles_4bpp[8] = @bitCast([_]u32{
+    };
+    gba.display.bg_blocks.tiles_4bpp[8].data_32 = .{
         0x11111110, 0x11000110, 0x11000110, 0x11111110,
         0x11000110, 0x11000110, 0x11111110, 0x00000000,
-    });
-    gba.display.bg_blocks.tiles_4bpp[9] = @bitCast([_]u32{
+    };
+    gba.display.bg_blocks.tiles_4bpp[9].data_32 = .{
         0x11111110, 0x11000110, 0x11000110, 0x11111110,
         0x11000000, 0x11000000, 0x11111110, 0x00000000,
-    });
-    gba.display.bg_blocks.tiles_4bpp[10] = @bitCast([_]u32{
+    };
+    gba.display.bg_blocks.tiles_4bpp[10].data_32 = .{
         0x00000000, 0x00000000, 0x00000000, 0x00000000,
         0x00000000, 0x00000000, 0x00000000, 0x00000000,
-    });
+    };
 
     // Initialize background palette.
     gba.display.bg_palette.colors[0] = .black;

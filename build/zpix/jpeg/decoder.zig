@@ -236,7 +236,7 @@ fn decodeInner(self: *Decoder, config_only: bool) !image.Image {
     try self.readFull(self.tmp[0..2]);
 
     // Check for the Start of Image marker.
-    if (self.tmp[0] != 0xFF or self.tmp[1] != @intFromEnum(Marker.soi)) {
+    if (self.tmp[0] != 0xFF or self.tmp[1] != @backingInt(Marker.soi)) {
         return error.InvalidSOIMarker;
     }
 
@@ -279,11 +279,11 @@ fn decodeInner(self: *Decoder, config_only: bool) !image.Image {
             // number of fill bytes, which are bytes assigned code X'FF'".
             marker = try self.readByte();
         }
-        if (marker == @intFromEnum(Marker.eoi)) {
+        if (marker == @backingInt(Marker.eoi)) {
             // Done!
             break;
         }
-        if (@intFromEnum(Marker.rst0) <= marker and marker <= @intFromEnum(Marker.rst7)) {
+        if (@backingInt(Marker.rst0) <= marker and marker <= @backingInt(Marker.rst7)) {
             // Figures B.2 and B.16 of the specification suggest that restart markers should
             // only occur between Entropy Coded Segments and not after the final ECS.
             // However, some encoders may generate incorrect JPEGs with a final restart
@@ -302,7 +302,7 @@ fn decodeInner(self: *Decoder, config_only: bool) !image.Image {
             return error.ShortSegmentLength;
         }
 
-        const marker_enum: Marker = @enumFromInt(marker);
+        const marker_enum: Marker = @fromBackingInt(marker);
         switch (marker_enum) {
             .sof0, .sof1, .sof2 => {
                 self.baseline = marker_enum == Marker.sof0;
@@ -342,7 +342,7 @@ fn decodeInner(self: *Decoder, config_only: bool) !image.Image {
             .app0 => try self.processApp0Marker(n),
             .app14 => try self.processApp14Marker(n),
             else => {
-                if (@intFromEnum(Marker.app0) <= marker and marker <= @intFromEnum(Marker.app15) or marker == @intFromEnum(Marker.com)) {
+                if (@backingInt(Marker.app0) <= marker and marker <= @backingInt(Marker.app15) or marker == @backingInt(Marker.com)) {
                     try self.ignore(n);
                 } else if (marker < 0xc0) {
                     // See Table B.1 "Marker code assignments".
@@ -690,7 +690,12 @@ fn processApp14Marker(self: *Decoder, n: i32) !void {
 
     if (self.tmp[0] == 'A' and self.tmp[1] == 'd' and self.tmp[2] == 'o' and self.tmp[3] == 'b' and self.tmp[4] == 'e') {
         self.adobe_transform_valid = true;
-        self.adobe_transform = @enumFromInt(self.tmp[11]);
+        self.adobe_transform = switch (self.tmp[11]) {
+            0 => .unknown,
+            1 => .y_cb_cr,
+            2 => .y_cb_cr_k,
+            else => return error.UnsupportedMarker,
+        };
     }
 
     if (n > 0) return self.ignore(local_n);
@@ -1433,11 +1438,11 @@ fn processSos(self: *Decoder, n: i32) !void {
                 // immediately. For corrupt input, call findRST to try to
                 // resynchronize.
                 try self.readFull(self.tmp[0..2]);
-                if (self.tmp[0] != 0xff or self.tmp[1] != @intFromEnum(expected_rst)) {
-                    try self.findRst(@intFromEnum(expected_rst));
+                if (self.tmp[0] != 0xff or self.tmp[1] != @backingInt(expected_rst)) {
+                    try self.findRst(@backingInt(expected_rst));
                 }
-                expected_rst = @enumFromInt(@intFromEnum(expected_rst) + 1);
-                const max_rst: Marker = @enumFromInt(@intFromEnum(Marker.rst7) + 1);
+                expected_rst = @fromBackingInt(@backingInt(expected_rst) + 1);
+                const max_rst: Marker = @fromBackingInt(@backingInt(Marker.rst7) + 1);
                 // wrap around
                 if (expected_rst == max_rst) {
                     expected_rst = Marker.rst0;
@@ -1857,11 +1862,11 @@ test "decode + progressive" {
     while (i < test_cases.len) : (i += 1) {
         const path = test_cases[i];
 
-        var file_name = try std.fmt.allocPrint(al, "{s}{s}", .{ path, ".jpeg" });
+        var file_name = try al.print("{s}{s}", .{ path, ".jpeg" });
         const img1 = try decodeFile(file_name);
         al.free(file_name);
         defer img1.free(al);
-        file_name = try std.fmt.allocPrint(al, "{s}{s}", .{ path, ".progressive.jpeg" });
+        file_name = try al.print("{s}{s}", .{ path, ".progressive.jpeg" });
         const img2 = try decodeFile(file_name);
         defer img2.free(al);
         defer al.free(file_name);
@@ -1931,7 +1936,7 @@ test "decode assorted" {
     while (i < test_cases.len) : (i += 1) {
         const path = test_cases[i];
 
-        const file_name = try std.fmt.allocPrint(al, "{s}{s}", .{ path, ".jpeg" });
+        const file_name = try al.print("{s}{s}", .{ path, ".jpeg" });
         const img1 = try decodeFile(file_name);
         al.free(file_name);
         img1.free(al);

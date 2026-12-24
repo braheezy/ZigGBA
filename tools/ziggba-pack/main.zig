@@ -85,7 +85,7 @@ pub fn main(init: std.process.Init) !void {
             std.debug.print("ziggba-pack {s}: invalid arguments, use --help\n", .{args[1]});
             std.process.exit(2);
         }
-        const options: asset.Options = if (default_obj) .{} else std.zon.parse.fromSliceAlloc(asset.Options, allocator, args[5], null, .{}) catch |err| {
+        const options: asset.Options = if (default_obj) .{} else @import("indexed").parseOptions(asset.Options, allocator, args[5]) catch |err| {
             std.debug.print("ziggba-pack image-asset: invalid options for '{s}': {s}\n", .{ args[3], @errorName(err) });
             std.process.exit(2);
         };
@@ -216,14 +216,15 @@ test "image assets generate typed modules and only the requested output variants
     const dir = try tmp.dir.realPathFileAlloc(io, ".", allocator);
     defer allocator.free(dir);
 
-    const options = try std.zon.parse.fromSliceAlloc(asset.Options, allocator,
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const options = try @import("indexed").parseOptions(asset.Options, arena.allocator(),
         \\.{
         \\    .format = .bg_tilemap_4bpp,
         \\    .tilemap = .{ .palette_bank = 3, .dedupe = true },
         \\    .transforms = .{ .palette = .{ .lz77 = .{ .vram_safe = false } } },
         \\}
-    , null, .{});
-    defer std.zon.parse.free(allocator, options);
+    );
     try asset.write(allocator, io, input, dir, options);
     var buf: [4096]u8 = undefined;
     const info = try tmp.dir.readFile(io, "image-info.zon", &buf);

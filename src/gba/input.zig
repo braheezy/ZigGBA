@@ -271,13 +271,13 @@ pub const InterruptControl = packed struct(u16) {
     /// Set the state of a given key to `KeyState.select`.
     pub fn select(self: *volatile InterruptControl, key: Key) void {
         const self_16: u16 = @bitCast(self.*);
-        self.* = @bitCast(self_16 | (@as(u16, 1) << @intFromEnum(key)));
+        self.* = @bitCast(self_16 | (@as(u16, 1) << @backingInt(key)));
     }
 
     /// Set the state of a given key to `KeyState.ignore`.
     pub fn ignore(self: *volatile InterruptControl, key: Key) void {
         const self_16: u16 = @bitCast(self.*);
-        self.* = @bitCast(self_16 & ~(@as(u16, 1) << @intFromEnum(key)));
+        self.* = @bitCast(self_16 & ~(@as(u16, 1) << @backingInt(key)));
     }
 };
 

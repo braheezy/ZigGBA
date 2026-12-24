@@ -8,20 +8,8 @@ const std = @import("std");
 /// it. A null result means Zig is fetching it and will configure again.
 pub fn addMaxmodRuntime(b: *std.Build, gba_module: *std.Build.Module, _: u8) ?*std.Build.Module {
     const maxmod_dep = b.lazyDependency("maxmod_zig", .{}) orelse return null;
-    const options = b.addOptions();
-    // maxmod-zig currently requires this option module for its debug hooks.
-    options.addOption(bool, "xm_debug", false);
-    const maxmod_module = b.createModule(.{
-        .root_source_file = maxmod_dep.path("src/maxmod.zig"),
-        .target = gba_module.resolved_target.?,
-        .optimize = gba_module.optimize.?,
-    });
-    maxmod_module.addCSourceFile(.{
-        .file = maxmod_dep.path("src/mixer_asm.s"),
-        .language = .assembly_with_preprocessor,
-    });
-    maxmod_module.addOptions("build_options", options);
-    maxmod_module.addImport("gba", gba_module);
+    const maxmod = b.lazyImport(@import("../build.zig"), "maxmod_zig") orelse return null;
+    const maxmod_module = maxmod.createModule(maxmod_dep.builder, gba_module, false);
     gba_module.addImport("maxmod", maxmod_module);
     return maxmod_module;
 }

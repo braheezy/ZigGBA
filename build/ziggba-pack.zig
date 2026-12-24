@@ -6,14 +6,14 @@ pub fn createExecutable(b: *std.Build, package_root: std.Build.LazyPath) *std.Bu
     const indexed_module = b.createModule(.{
         .root_source_file = package_root.path(b, "indexed.zig"),
         .target = b.graph.host,
-        .optimize = .ReleaseSafe,
+        .optimize = .safe,
     });
     return b.addExecutable(.{
         .name = "ziggba-pack",
         .root_module = b.createModule(.{
             .root_source_file = package_root.path(b, "tools/ziggba-pack/main.zig"),
             .target = b.graph.host,
-            .optimize = .ReleaseSafe,
+            .optimize = .safe,
             .imports = &.{.{ .name = "indexed", .module = indexed_module }},
         }),
     });

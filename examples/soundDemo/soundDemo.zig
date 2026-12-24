@@ -24,7 +24,7 @@ const x_note: u16 = 16;
 const x_octave: u16 = 56;
 const max_rows: usize = (text_surface.getHeight() / row_height) - 1; // reserve top row for preview
 const NoteLine = struct { note: u8 = 0, octave: i8 = 0, valid: bool = false };
-var lines: [max_rows]NoteLine = [_]NoteLine{.{}} ** max_rows;
+var lines: [max_rows]NoteLine = @splat(.{});
 var line_count: usize = 0;
 var show_preview: bool = true;
 
@@ -188,15 +188,15 @@ pub export fn main() void {
 
         // play note
         if (input.isJustPressed(.up)) {
-            notePlay(@intFromEnum(gba.sound.Note.D), octave + 1);
+            notePlay(@backingInt(gba.sound.Note.D), octave + 1);
         } else if (input.isJustPressed(.left)) {
-            notePlay(@intFromEnum(gba.sound.Note.B), octave);
+            notePlay(@backingInt(gba.sound.Note.B), octave);
         } else if (input.isJustPressed(.right)) {
-            notePlay(@intFromEnum(gba.sound.Note.A), octave);
+            notePlay(@backingInt(gba.sound.Note.A), octave);
         } else if (input.isJustPressed(.down)) {
-            notePlay(@intFromEnum(gba.sound.Note.F), octave);
+            notePlay(@backingInt(gba.sound.Note.F), octave);
         } else if (input.isJustPressed(.A)) {
-            notePlay(@intFromEnum(gba.sound.Note.D), octave);
+            notePlay(@backingInt(gba.sound.Note.D), octave);
         }
 
         // play ditty
