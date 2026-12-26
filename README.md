@@ -375,11 +375,11 @@ See the [ziggba-example](https://www.github.com/pineapplemachine/ziggba-example)
 
 First example running on an emulator:
 
-![First example emulator image](docs/images/FirstExampleEmulator.png)
+![First example emulator image](./docs/images/FirstExampleEmulator.png)
 
 First example running on real hardware:
 
-![First example real hardware image](docs/images/FirstExampleRealHardware.png)
+![First example real hardware image](./docs/images/FirstExampleRealHardware.png)
 
 A whole bunch of [examples](./examples/):
 
@@ -398,4 +398,4 @@ A whole bunch of [examples](./examples/):
 [Zeleste](https://github.com/braheezy/zeleste) is a full GBA Celeste demake
 made with this library.
 
-![Zeleste gameplay](docs/images/zeleste.png)
+![Zeleste gameplay](./docs/images/zeleste.png)
